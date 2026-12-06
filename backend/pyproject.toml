@@ -4,12 +4,12 @@ version = "0.1.0"
 description = "FastAPI backend behind an OpenAI-compatible gateway"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.165.0",
+    "fastapi>=0.165.1",
     "uvicorn[standard]>=0.54.0",
     "pydantic>=2.14.4",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "python-multipart>=0.0.34",
-    "openai>=3.60.0",
+    "openai>=3.63.0",
     "sse-starlette>=3.7.1",
     "httpx>=0.29.0",
     "redis>=8.2.0",
