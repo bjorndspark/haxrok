@@ -28,7 +28,20 @@ backend/app/
   core/                  # platform plumbing: config, clock, logging,
                          # errors, responses, middleware, redis, ai/
   features/<name>/       # schemas.py, service.py, router.py
-backend/tests/           # mirrors features; fake the gateway
+  features/debug/        # split into folders, bottom layer first:
+    schemas/             # the feature's Pydantic models
+    kicad/               # the KiCad import: project, kicad-cli, design, board
+    circuit/             # what the netlist says: values, roles, pins, power
+      calculations/      # one module per group of calculation kinds
+    datasheets/          # the datasheets and the facts read from them
+    checks/              # one module per check against the facts and the board
+    spice/               # RC simulations, the runners, the vendor models
+      regulators/        # the vendor-model simulations of regulators
+    analysis/            # the model's input and its checked answer
+    service.py, router.py
+backend/tests/           # fake the gateway
+  test_structure.py      # the debug folders' layer order, and the limits
+  debug/<path>/test_<module>.py  # mirrors features/debug/<path>/<module>.py
 frontend/src/
   app/                   # shell: routes, providers, index.css
   features/<name>/       # index.ts is the public API; internals are private
@@ -43,6 +56,14 @@ frontend/src/
   orchestration), `router.py` (thin). Skip a file when a feature genuinely
   doesn't need it; don't create it empty. The app keeps no database (see
   `DECISIONS.md`, "No database").
+- A feature that outgrows `schemas.py`, `service.py` and `router.py` splits
+  into folders named with the feature's own words, as `features/debug/` does.
+  `service.py` and `router.py` stay at the feature's root. A folder imports
+  only the folders below it; `backend/tests/test_structure.py` holds the
+  table for `features/debug/`, and a new folder there gets a row.
+- Limits for `backend/app/` and `backend/tests/`: 800 lines per Python file,
+  and 20 Python files directly in one folder. `backend/tests/test_structure.py`
+  fails over either limit. Split the file or the folder; don't raise the limit.
 - **Features never import other features.** Shared code goes up a level
   (`app/core/`). main.py wires everything.
 - All AI calls go through `app/core/ai/`. Never construct SDK clients elsewhere,
@@ -179,4 +200,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `014-debug-package-layers.md`: step 12.
+None.

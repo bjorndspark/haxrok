@@ -14,7 +14,7 @@ the board, from the schematic alone (no datasheet read).
   usual thick-film rating for its package size, read from the footprint
   (0402 62.5 mW, 0603 100 mW, …); with neither it's ignored. Its power is
   V²/R with both ends on known rails, or I²R in series with an LED whose
-  current ``calc.py`` worked out (``led_current``). Flagged and listed as
+  current ``calculations`` worked out (``led_current``). Flagged and listed as
   for a capacitor.
 
 Results are ``Calculation``s (kind ``part_rating``), numbered after the

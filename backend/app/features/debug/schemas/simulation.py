@@ -33,7 +33,7 @@ class SimPeak(BaseModel):
 
 
 SimAnalysis = Literal["startup", "load_step", "dropout"]
-"""What a vendor-model simulation checks (``spice_circuits``)."""
+"""What a vendor-model simulation checks (``spice.regulators``)."""
 
 SimVerdict = Literal["passed", "flagged", "timed_out", "failed", "skipped"]
 """A vendor-model simulation's outcome: within the datasheet limits, outside
@@ -81,10 +81,10 @@ class Simulation(BaseModel):
     review never sees it, but the user can ask about it (``AskRequest``)
     and, for an RC run, re-run it with other values (``RerunRequest``).
 
-    Two kinds: an RC node rising from 0 V (``spice.py``: a flagged I²C line
+    Two kinds: an RC node rising from 0 V (``spice/rc.py``: a flagged I²C line
     through its pull-up and estimated bus capacitance, or an enable/reset
     pin through its RC delay), with ``calc_id`` set; or a regulator's
-    circuit run with its vendor model (``spice_circuits.py``), with ``ref``,
+    circuit run with its vendor model (``spice.regulators``), with ``ref``,
     ``analysis`` and ``verdict`` set, the backend's own finding checked
     against the datasheet limits. ``skipped`` says why a regulator whose
     model loads wasn't simulated (``text``); it has no samples. An RC run

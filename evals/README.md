@@ -182,7 +182,7 @@ debug pipeline") and writes `app-review-diagnosis.md` and
 
 ### With reference designs, 2026-11-04
 
-After `reference.py` (see `DECISIONS.md`, "Reference designs and
+After `circuit/reference.py` (see `DECISIONS.md`, "Reference designs and
 calculations are verified evidence"): reference notes and calculated
 values in the input.
 
@@ -192,7 +192,7 @@ values in the input.
 | `rust-board-fb-swapped` | review | #1 (won't work) | 198 s | Cites `cf1` (0.73 V); #2 is GPIO2 without the pull-up Espressif recommends |
 | `rust-board-fb-swapped` | debug | #1 | 206 s | "U5 buck programmed to 0.73V" |
 
-After `calc.py` (LED currents, I²C pull-ups, RC delays, dividers; see
+After `circuit/calculations/` (LED currents, I²C pull-ups, RC delays, dividers; see
 `DECISIONS.md`, "Reference designs and calculations are verified
 evidence"). The I²C check flags `rust-board-i2c-vbus`'s pull-ups to VBUS
 (5 V) above the 3.3 V supply of every IC on the bus, before the model runs.
@@ -275,7 +275,7 @@ board was found to boot into download mode. Run through the gateway.
 | `furby-boot-cap` | review | #2 (may fail) | 291 s | All four datasheets read. Quotes the 45 kΩ pull-up, 3 ms hold time and VIH: τ = 4.5 ms, ~0.49 × VDD at 3 ms, reads low. #1 is "microphone not wired" (from the dangling-label ERC entries) |
 
 The catch depends on the datasheet facts: without the pull-up and the hold
-time the same netlist reads as correct. `mcu.py`'s strapping check ignores
+time the same netlist reads as correct. `checks/mcu.py`'s strapping check ignores
 capacitors, so nothing deterministic flags it yet.
 
 ## Reading the result
@@ -290,7 +290,7 @@ capacitors, so nothing deterministic flags it yet.
 
 `gonogo.py` doesn't run the app's prompts. `app_prompts.py` does: it
 sends a case through `prompt.DIAGNOSE` and then `prompt.STRUCTURE`
-(`backend/app/features/debug/prompt.py`, see `DECISIONS.md`, "Debug
+(`backend/app/features/debug/analysis/prompt.py`, see `DECISIONS.md`, "Debug
 analysis is two model calls"), with the netlist and ERC as above. Since
 2026-11-03 it also reads the compact netlist back into the app's `Design`
 and adds the pin table and verified wiring findings the app would send
@@ -312,7 +312,7 @@ make eval-app case=rust-board-fb-swapped   # one case; run at most ~3 at once
 `sim=startup` (or a comma list of `startup,load_step,dropout`) also runs
 the vendor-model simulations alongside the prompts, as the app streams
 them: each IC's SPICE model looked up from the same parts and datasheets,
-then `spice_circuits.simulate`. A compact netlist drops the schematic's
+then `spice/regulators/run.py`'s `simulate`. A compact netlist drops the schematic's
 Datasheet field, so a case gives the URLs the finders start from in
 `parts.txt` (`U15 https://…` per line); without one, a part is found only
 when the datasheet store (`DATASHEET_DIR`) already holds its part number,

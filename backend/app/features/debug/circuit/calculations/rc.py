@@ -57,7 +57,7 @@ def _rc(design: Design, net: str) -> Calculation | None:
 
 @dataclass(frozen=True)
 class RcLine:
-    """The RC an enable or reset pin rises through, for ``spice.py``.
+    """The RC an enable or reset pin rises through, for ``spice/rc.py``.
     ``rail`` is the pull-up's net, where a regulator may feed it."""
 
     net: str

@@ -40,7 +40,8 @@ console/errors. Check both when debugging.
 ## Adding a feature
 
 - Backend: `backend/app/features/<name>/` — `schemas.py`, `service.py`,
-  `router.py` (thin). Skip files the feature doesn't need. Code reads the
+  `router.py` (thin). Skip files the feature doesn't need. A feature that
+  outgrows them splits into folders (`AGENTS.md`, "Rules"). Code reads the
   clock via `get_clock().now()`. Register the router in
   `app/main.py`.
 - Frontend: `frontend/src/features/<name>/` — `index.ts` is the public API;

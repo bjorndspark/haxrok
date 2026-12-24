@@ -57,13 +57,17 @@ owner.
 catches bugs (ruff, mypy, eslint, tsc, pytest) and pins formatting (ruff
 format, prettier). CI enforces one boundary: the layer order of the folders in
 `backend/app/features/debug/`. `backend/tests/test_structure.py` holds the
-table of which folder may import which, and fails on any other import.
+table of which folder may import which, and fails on any other import. The
+same test file holds two limits for `backend/app/` and `backend/tests/`: 800
+lines per Python file, and 20 Python files directly in one folder.
 
 **Alternatives rejected:** import-linter / eslint-boundaries contracts
 ("features don't import each other" is one sentence, not a contract file, and
 the debug feature's table fits in a short test, with no new dependency); the
 layer order as a convention only (the debug feature has nine folders, and an
-import in the wrong direction is easy to miss in review).
+import in the wrong direction is easy to miss in review); a line limit alone
+(35 of the 38 files the debug feature once held side by side were within 800
+lines).
 
 **Consequence:** a new folder in the debug feature needs a row in the test's
 table. Every other boundary's drift is caught in review, not by the build. If
@@ -198,7 +202,7 @@ stale lock fails loudly instead of being silently re-resolved.
 
 **Decision:** every claim in a debug answer is one fact with an evidence
 label (schematic, ERC, datasheet pin table, measurement, or none) and the
-references it rests on. `features/debug/evidence.py` keeps the label only
+references it rests on. `features/debug/analysis/evidence.py` keeps the label only
 if every reference resolves against the parsed input: the pin is on that
 net, the pin has that name, the ERC entry id exists, the pin is in the pin
 table, the measurement was entered. It also checks that every pin and net
@@ -368,7 +372,7 @@ flagged pin (or a flagged calculation, see below), "Fits the symptoms" when it e
 with a backed claim, "Speculative" otherwise. Beside the label sit two
 counts (symptoms explained, claims backed), never a percentage. A small
 diagram per hypothesis is built from the netlist by the backend
-(`diagram.py`), with flagged pins in red.
+(`analysis/diagram.py`), with flagged pins in red.
 
 **Alternatives rejected:** more prompt wording. The pin-table rule only
 fires when the table states a rule ("tie to GND if unused"); on a real
@@ -379,7 +383,7 @@ nothing (plan 001, "Trust"). A kicad-cli sheet SVG per hypothesis: whole
 sheets, nothing highlighted, and unreadable at card size.
 
 **Consequence:** the check is only as wide as the pin table: inductor
-pins of the parts listed in `pins.py`, so today one switching regulator.
+pins of the parts listed in `circuit/pins.py`, so today one switching regulator.
 No committed eval case has a part in the pin table, so none gets a
 finding and the no-fault case stays quiet by construction rather than by
 test; unit tests cover the check on a synthetic design. Measured on a
@@ -474,9 +478,10 @@ answer, so invented design faults are the main risk; reference notes
 
 ## Reference designs and calculations are verified evidence
 
-**Decision:** `features/debug/reference.py` and `calc.py` add two kinds
-of verified input, both before the model runs. **Notes** (`rd1`, …) are short facts
-copied from the manufacturer's own datasheet, application note or
+**Decision:** `features/debug/circuit/reference.py` and
+`features/debug/circuit/calculations/` add two kinds of verified input,
+both before the model runs. **Notes** (`rd1`, …) are short facts copied from
+the manufacturer's own datasheet, application note or
 hardware design guide, with the section, for RP2040, MCP73831, SY8088,
 ESP32-C3-MINI-1, AMS1117 and CH340. **Calculations** (`cf1`, …) apply a datasheet formula to
 resistor values in the netlist: a regulator's output from its feedback
@@ -509,7 +514,7 @@ right, but a verified number is what lets the UI say "Verified". Copying
 values from third-party datasheet mirrors: the RT9013 has no notes
 because Richtek's own PDF couldn't be downloaded.
 
-**Consequence:** the table is narrow, six parts (`pins.py` has four), and
+**Consequence:** the table is narrow, six parts (`circuit/pins.py` has four), and
 every entry has to be read in the source document, so it grows slowly
 until datasheet retrieval replaces both. Measured: review mode on
 `rp-micro-no-fault` went from one false alarm to "no issues", and the
@@ -520,7 +525,7 @@ not a full datasheet. The named-voltage parse covers names like `+3V3`,
 
 ## Wiring checks trust pin names and vendor pin data, never net names
 
-**Decision:** the `uart` check (`calc.py`) reads a pin's direction only
+**Decision:** the `uart` check (`circuit/calculations/uart.py`) reads a pin's direction only
 from its own name (`TXD`, `U0RXD`, `USART1_TX`) or, for MCU pins named
 by port (`PA9`, `GPIO0`), from `UART_PINS`: ST's STM32_open_pin_data XML
 for STM32F030/G030/F103 and Table 279 of the RP2040 datasheet. Net names
@@ -584,7 +589,7 @@ and kept every claim's label.
 has a `.control`/`.endc` line or includes a file by an absolute path, `~`,
 a drive letter or `..`. Only the picked file and the files it includes
 are copied beside the deck. The reason goes in the model's status
-(`spice_convert.unsafe`).
+(`spice/convert.py`'s `unsafe`).
 
 **Why:** models come from vendor ZIPs found on the web, and from uploads.
 ngspice runs a `.control` block's commands, `shell` among them, and an
@@ -651,7 +656,7 @@ orbit board), but an eval doesn't fail when it doesn't.
 ## Runs are recorded as files
 
 **Decision:** every analysis run appends what it did to
-`data/runs/<run id>.jsonl` (`DEBUG_RUN_DIR`, `features/debug/record.py`):
+`data/runs/<run id>.jsonl` (`DEBUG_RUN_DIR`, `features/debug/analysis/record.py`):
 the input (the files as SHA-256 digests, not the files), the context the
 model read and its answer is checked against, each model answer and every
 SSE event as sent, then each follow-up question and its answer (the
@@ -680,7 +685,7 @@ public deploy keeps every visitor's input on disk (see "No auth").
 
 **Decision:** before the chain's decks are planned, each mux or load
 switch on a chain with a model that loads gets one short probe run
-(`spice_circuits.probe_muxes`): its best-ranked input at its rail's
+(`spice/regulators/mux.py`'s `probe_muxes`): its best-ranked input at its rail's
 voltage, a fixed 0.1 A load, 1 ms. The probe's input and output
 currents decide how it goes in. Below 10 % of the output current at the
 input, its output goes through a zero-volt sense source and an F-source
@@ -762,7 +767,7 @@ not a run that would itself time out.
 accepted, with a reason, who and when) live in `<project>.review.json`,
 which the browser downloads and the user keeps next to the `.kicad_pro`
 in their own git (plan 011). The next review uploads it with the
-schematic; `features/debug/review_file.py` diffs against it, finds which
+schematic; `features/debug/analysis/review_file.py` diffs against it, finds which
 waivers still apply, and returns the next file to save. Each waiver keeps
 its pins' fingerprints, so it lapses when its circuit changes. The server
 keeps none of it.
@@ -786,7 +791,7 @@ saving the file from different runs merge it in git like any other file.
 **Decision:** the browser sends the project's `.kicad_pcb` only when the
 user ticks "Also send the PCB" on the upload screen (plan 013). The box
 starts off, and the browser remembers the choice in `localStorage`. With a
-board, `kicad.py` runs `kicad-cli pcb drc --schematic-parity` and the
+board, `kicad/cli.py` runs `kicad-cli pcb drc --schematic-parity` and the
 summary lists the electrical findings as `drc-N`. A board the server's
 `kicad-cli` (9.0.2) can't load, such as one saved by KiCad 10, doesn't fail
 the run: DRC is skipped, the summary says why, and the run is

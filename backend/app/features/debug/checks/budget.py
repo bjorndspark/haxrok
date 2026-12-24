@@ -12,7 +12,7 @@ Once the datasheets are read, every part on a rail draws:
   rail's load, scaled by output over input voltage when it steps up
   (lossless, so it's a floor), plus its own supply current when given; a
   mux counts its whole load on each input, since either may carry it;
-- a charger: its charge current (``calc``'s ``charge_current``).
+- a charger: its charge current (``calculations``' ``charge_current``).
 
 A part with no figure is unknown, and so is every rail above it: the rail
 reads "at least X mA, N parts unknown". The rating is the rated output

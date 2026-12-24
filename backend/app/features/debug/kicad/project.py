@@ -12,9 +12,9 @@ from pathlib import PurePosixPath
 from app.core.errors import BadRequestError
 
 # SPICE model files a symbol's ``Sim.Library`` can name; read by
-# ``spice_models.py``, never kept on disk.
+# ``spice/models.py``, never kept on disk.
 MODEL_SUFFIXES = (".lib", ".cir", ".sub", ".mod", ".sp", ".spi", ".spice")
-# The board, sent only when the user turns on "also send the PCB"; ``kicad.py``
+# The board, sent only when the user turns on "also send the PCB"; ``cli.py``
 # runs DRC on it and nothing else reads it (plan 013).
 BOARD_SUFFIX = ".kicad_pcb"
 ALLOWED_SUFFIXES = (".kicad_pro", ".kicad_sch", BOARD_SUFFIX, *MODEL_SUFFIXES)

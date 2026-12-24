@@ -147,7 +147,7 @@ async def prepare(
 ) -> Prepared:
     """Validate the upload, run kicad-cli and parse its output, then look
     up each IC's datasheet and SPICE model, and with ``ngspice`` check that
-    each found model loads (``spice_convert``). Raises
+    each found model loads (``spice.convert``). Raises
     ``AppError`` subclasses with messages the user can act on. In review
     mode the symptoms are optional notes on what the board is for.
     ``language`` is the one the structured answer is written in;
@@ -293,11 +293,11 @@ async def _stream(
 ) -> AsyncGenerator[SseEvent]:
     """The SSE body for one analysis run: the review (with ``facts``, after
     reading the found datasheets), and with ``ngspice`` the simulations
-    ``spice.plan`` picks, run alongside it (an enable/reset RC fed by a
+    ``rc.plan`` picks, run alongside it (an enable/reset RC fed by a
     regulator once the datasheets are read: its start-up time ramps the
     rail). The terminal event (result or error) waits for those. With
     ``models``, the vendor-model simulations
-    (``spice_circuits``) start once the datasheets are read; they take
+    (``spice.regulators``) start once the datasheets are read; they take
     minutes, so they come after the terminal event, each as it finishes.
     Closing the stream cancels whatever still runs."""
     summary = prepared.summary.model_copy(update={"run_id": rec.run_id})

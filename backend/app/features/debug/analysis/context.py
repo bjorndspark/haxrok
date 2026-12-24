@@ -144,7 +144,7 @@ def build(
     board_report: str | None = None,
 ) -> ReviewContext:
     """The review's input for one board. ``calculations`` are the
-    netlist's (``calc.lookup``); the datasheet-limit, microcontroller,
+    netlist's (``calculations.lookup``); the datasheet-limit, microcontroller,
     part-rating, rail-order and connector-ESD checks are added here,
     numbered after them.
     ``erc_report`` is the ERC as the model reads it when it came as

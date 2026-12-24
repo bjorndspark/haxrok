@@ -3,7 +3,7 @@
 make one rail from another, and each rail's voltage range.
 
 A rail's voltage comes from, in order: its net's name (+3V3), a feedback
-divider ``calc`` worked out, a fixed voltage in the regulator's value
+divider ``calculations`` worked out, a fixed voltage in the regulator's value
 (AMS1117-3.3, RT9013-33GB), the output voltage in its datasheet facts, and
 last the rails feeding it (a power mux's VDD is VBUS or the battery). A
 battery's range is the user's when the review form gives one, else
@@ -108,7 +108,7 @@ def build(
     limits: Mapping[str, Sequence[LimitFact]] | None = None,
     battery: Range | None = None,
 ) -> PowerTree:
-    """The power tree of ``design``. ``calculations`` are ``calc.lookup``'s
+    """The power tree of ``design``. ``calculations`` are ``calculations.lookup``'s
     (feedback-divider outputs); ``limits`` the datasheet facts by ref, when
     they're read; ``battery`` the user's (min, max) for every battery. Its
     operating states are ``states.walk``'s."""

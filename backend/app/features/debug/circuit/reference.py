@@ -6,7 +6,7 @@ datasheet, application note or hardware design guide, with its section.
 The model reads them so it stops calling a reference circuit wrong (in the
 no-fault eval it flagged the RP2040's 1 kΩ crystal resistor, which is the
 Raspberry Pi design) and can cite them. Values calculated with the same
-documents' formulas are in ``calc.py``.
+documents' formulas are in ``calculations/``.
 
 Like ``pins.PIN_TABLE`` this is a hand-written MVP source; per-part
 datasheet retrieval replaces it (plan 001, "After the hackathon"). Every

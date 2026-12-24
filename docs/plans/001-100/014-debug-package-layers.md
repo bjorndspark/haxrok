@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-24 | in progress | — | `AGENTS.md` ("Structure", "Rules"), `DECISIONS.md` ("Conventions over enforcement"), `013-pcb-checks.md` (the last plan to add modules here) |
+| 2026-12-24 | 2026-12-24 | done | — | `AGENTS.md` ("Structure", "Rules"), `DECISIONS.md` ("Conventions over enforcement"), `013-pcb-checks.md` (the last plan to add modules here) |
 
 `backend/app/features/debug/` holds 38 Python files side by side. Three of
 them are over 1,000 lines, and nothing in the folder shows which module may
@@ -159,7 +159,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 9 | `analysis/` holds the model's input and its checked answer | done |
 | 10 | `test_debug_service.py` is split along the modules it tests | done |
 | 11 | A test fails on an import the layer order doesn't allow | done |
-| 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
+| 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | done |
 
 ## 1. The snapshot has a baseline, and `schemas/` is a package: done
 
@@ -608,7 +608,7 @@ Bugs found: The rest: a line of the new test was over 100 characters, found by
 `ruff check` and split. Round 1 (claude, `/code-review medium` started from the
 session, on the session's model, Opus 5.6): no findings.
 
-## 12. `AGENTS.md` says how a feature grows, and a check holds the limits
+## 12. `AGENTS.md` says how a feature grows, and a check holds the limits: done
 
 - "Structure": the layout tree gets the debug folders, bottom first, and
   `backend/tests/` gets its pattern.
@@ -627,3 +627,34 @@ session, on the session's model, Opus 5.6): no findings.
 folder one file over, both made in a temporary folder by the test; `rg` finds
 no old file name outside `docs/plans/` and `docs/postmortems/`; the snapshot
 differs only in docstrings; `make lint` and `make test` pass.
+
+Decided (2026-12-24), default taken in loop: a file that still has its old
+name but moved into a folder is written with its folder (`analysis/record.py`)
+in `DECISIONS.md` and `evals/README.md`; in code comments only the names that no
+longer exist are changed.
+Decided (2026-12-24), default taken in loop: `docs/operations/onboarding.md`
+("Adding a feature") points to the new rule in `AGENTS.md`, because the section
+repeats the three-file rule.
+Decided (2026-12-24), default taken in loop: the comment on the `evals/` mount
+in `docker-compose.yml` named `tests/test_debug.py` as a user of the eval cases.
+No test reads them, so the comment names `make eval-app` and `make eval-score`.
+
+**Checks:** `test_structure.py` holds the limit test, which fails on a file of
+801 lines and on a folder of 21 Python files and passes a file of 800 lines
+and a folder of 20. The backend is within both limits: the largest file is
+`backend/tests/debug/test_service.py` (761 lines), the fullest folder
+`circuit/calculations/` (12 files). `rg` found the old file names before the
+step and none after it, outside `docs/plans/` and `docs/postmortems/`.
+`make lint` and `make test` passed (570 backend, 568 before; 68 frontend), each
+sub-target run on its own. `check.sh` gave 129 differences, 114 before: the new
+ones are docstrings, comments, three descriptions in the OpenAPI document that
+come from docstrings, and the names and tests added to `test_structure.py`. The
+JSON schemas sent to the model didn't change. The five scripts loaded.
+Copies: a search for `rglob(`, `splitlines()` and `Counter` in `backend/` found
+no other size check. Names: a search for `MAX_LINES`, `MAX_FILES`, `BACKEND` and
+`_limit_problems` in `backend/` found only `DEBUG_MAX_FILES` (`config.py:83`) and
+`_ZIP_MAX_FILES` (`spice/models.py:57`), limits on an upload and on a ZIP.
+Bugs found: Docs: a line of `DECISIONS.md` was left far over the file's width by
+a replaced name, and was wrapped again.
+Round 1 (claude, `/code-review medium` started from the session, on the
+session's model, Opus 5.6): no findings.

@@ -1,6 +1,6 @@
 import type { Language } from "@/shared/lib/language"
 
-/** Wire shapes mirroring backend app/features/debug/schemas.py. */
+/** Wire shapes mirroring backend app/features/debug/schemas/. */
 
 /** debug: bench symptoms -> causes. review: pre-fab design review, no symptoms. */
 export type Mode = "debug" | "review"

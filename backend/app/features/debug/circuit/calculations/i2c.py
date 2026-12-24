@@ -103,7 +103,7 @@ _TRACE_PF = 10.0
 
 @dataclass(frozen=True)
 class I2cLine:
-    """The RC a flagged I²C line rises through, for ``spice.py``. The bus
+    """The RC a flagged I²C line rises through, for ``spice/rc.py``. The bus
     capacitance is an estimate (10 pF per device pin + 10 pF of trace); the
     netlist doesn't carry it."""
 

@@ -34,8 +34,7 @@ services:
       - ./backend/scripts:/app/scripts
       - ./docs:/docs
       - ./mkdocs.yml:/mkdocs.yml:ro
-      # Eval cases double as test fixtures (tests/test_debug.py). At /evals,
-      # tests/../../evals resolves the same here as in a CI checkout.
+      # The eval cases and the scripts `make eval-app` and `make eval-score` run.
       - ./evals:/evals:ro
       # `make eval-app` (evals/app_prompts.py) writes only its answers.
       - ./evals/results:/evals/results

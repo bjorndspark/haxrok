@@ -545,7 +545,7 @@ async def test_a_failed_model_still_ends_with_the_error_after_simulations():
 
 
 class FakeVendorSims:
-    """Stands in for ``spice_circuits.simulate``: one skipped simulation
+    """Stands in for ``spice/regulators/run.py``'s ``simulate``: one skipped simulation
     after ``delay``, or an exception; records the analyses it was given."""
 
     def __init__(self, delay: float = 0.0, fail: bool = False) -> None:

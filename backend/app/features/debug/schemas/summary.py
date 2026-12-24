@@ -35,7 +35,7 @@ class DatasheetStatus(BaseModel):
 
 class SpiceModelStatus(BaseModel):
     """One IC's SPICE model and which simulator it's written for
-    (``spice_models.find``). ``ngspice`` is a guess from the text's syntax;
+    (``spice/models.py``). ``ngspice`` is a guess from the text's syntax;
     ``none`` means no model was found, ``skipped`` that nothing could be
     looked up."""
 
@@ -177,7 +177,7 @@ class ReferenceNote(BaseModel):
 
 class Calculation(BaseModel):
     """A value or wiring check the backend computed from the netlist
-    (``calc.py``): a regulator's output or headroom, a charge current, an LED
+    (``circuit.calculations``): a regulator's output or headroom, a charge current, an LED
     current, an I²C pull-up, an RC delay, a divider, USB-C CC pull-downs,
     supply decoupling, a UART's TX/RX wiring, a regulator's enable or an
     STM32's BOOT0, a pull-up above an IC's supply, an IC pin's rail against
