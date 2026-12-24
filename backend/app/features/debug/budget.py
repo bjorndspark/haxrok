@@ -16,7 +16,7 @@ Once the datasheets are read, every part on a rail draws:
 
 A part with no figure is unknown, and so is every rail above it: the rail
 reads "at least X mA, N parts unknown". The rating is the rated output
-current of the regulator or switch making the rail (``spice_circuits.
+current of the regulator or switch making the rail (``regulator.
 ratings``); a rail made by pass parts, a battery or USB has none. A known
 load above the rating is "may fail", never verified, since peaks rarely
 coincide.
@@ -28,6 +28,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from app.features.debug.datasheets.regulator import ratings, scaled
 from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import (
     Calculation,
@@ -38,7 +39,6 @@ from app.features.debug.schemas import (
     RailBudget,
     RailLoad,
 )
-from app.features.debug.spice_circuits import ratings, scaled
 
 # "supply current" is the name the extraction prompt asks for; the rest are
 # what datasheets print when the model keeps their wording.

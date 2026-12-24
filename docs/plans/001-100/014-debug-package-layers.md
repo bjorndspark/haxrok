@@ -150,7 +150,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 2 | `kicad/` holds the KiCad import | done |
 | 3 | `circuit/` holds what the netlist says | done |
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | done |
-| 5 | `datasheets/` holds the datasheets and their facts | proposed |
+| 5 | `datasheets/` holds the datasheets and their facts | done |
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | proposed |
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | proposed |
 | 8 | `checks/` holds the checks | proposed |
@@ -315,7 +315,7 @@ and `circuit/reference.py:152`, the same idea.
 Bugs found: none in the own review. Round 1 (claude, Opus 5.6, started from
 the session): no findings.
 
-## 5. `datasheets/` holds the datasheets and their facts
+## 5. `datasheets/` holds the datasheets and their facts: done
 
 - `datasheet.py`, `pdf.py` and `facts.py` move with their tests.
 - `prompt.py` takes the datasheet prompt from the debug `prompt.py`.
@@ -323,6 +323,34 @@ the session): no findings.
   without `regulator_of`, which reads the netlist and stays for `cut.py`.
 
 **Check:** as step 2.
+
+Decided (2026-12-24), default taken in loop: `regulator_of` moves down to the
+circuit section of `spice_circuits.py`, because the datasheet-facts section it
+was in is gone.
+Decided (2026-12-24), default taken in loop: the PDF tests of
+`test_debug_facts.py` go to `backend/tests/debug/datasheets/test_pdf.py`, the
+mirror of `pdf.py`. The ratings tests stay in `test_debug_spice_circuits.py`
+until step 7, as step 7 says, and call `ratings` and `supply_range` by the new
+path.
+Decided (2026-12-24), default taken in loop: the section comment above
+`DATASHEET_FACTS` is the docstring of `datasheets/prompt.py`.
+
+**Checks:** `check.sh` gave the 29 differences of step 4 before the move. After
+the move `check.sh` gave 37 differences, all module paths: 1 function
+(`_ramped_simulations`), the `FakeExtractor` of the tests and 6 tests are new,
+`_ramped` has one more changed line (rewrapped by `ruff format`), and the
+others are from steps 2 to 4. The five scripts loaded. `make lint` and `make
+test` passed (566 backend, 68 frontend), each sub-target run on its own.
+Copies: a search for a name defined twice in `datasheets/` found no match; the
+search for `scaled`, `ratings`, `ramp`, `supply_range`, `_SCALE` and
+`_DEFAULT_ACCURACY` in `backend/app/` found definitions in
+`datasheets/regulator.py` only. Names: a search for imports of the three old
+module paths in `backend/` and `evals/` found no match; `regulator.py` is also
+`circuit/calculations/regulator.py` and `prompt.py` is also `prompt.py` at the
+debug root, both names the plan gives.
+Bugs found: The rest: `make lint` failed on import order, long lines and the
+docstring of `test_facts.py`; fixed. Round 1
+(claude, Opus 5.6, started from the session): no findings.
 
 ## 6. `spice/` holds the RC simulations, the runners and the vendor models
 

@@ -7,7 +7,7 @@ import io
 import json
 import zipfile
 
-from app.features.debug.datasheet import LCSC_PRODUCT_URL, Fetched
+from app.features.debug.datasheets.datasheet import LCSC_PRODUCT_URL, Fetched
 from app.features.debug.kicad.design import Part, parse_netlist
 from app.features.debug.schemas import DatasheetStatus
 from app.features.debug.spice_models import (

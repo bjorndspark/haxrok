@@ -52,8 +52,8 @@ from app.core.config import settings  # noqa: E402
 from app.features.debug import context, evidence, prompt, spice_circuits, spice_convert  # noqa: E402
 from app.features.debug.circuit import pins, reference  # noqa: E402
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup  # noqa: E402
-from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
-from app.features.debug.facts import DatasheetReading, FactReader, RedisFactsCache  # noqa: E402
+from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
+from app.features.debug.datasheets.facts import DatasheetReading, FactReader, RedisFactsCache  # noqa: E402
 from app.features.debug.kicad.board import parse as parse_board  # noqa: E402
 from app.features.debug.kicad.design import Design, Node, Part  # noqa: E402
 from app.features.debug.schemas import (  # noqa: E402

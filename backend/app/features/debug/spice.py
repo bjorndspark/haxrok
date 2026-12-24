@@ -11,7 +11,7 @@ Each circuit is a resistor from an ideal rail and a capacitor to ground,
 rising from 0 V at t=0: for I²C the pull-up and the estimated bus
 capacitance, for an RC delay the pull-up and the pin's capacitor. An RC
 delay whose rail comes from a regulator with a datasheet start-up time
-(``SimRamp``, built by ``spice_circuits.ramp``) instead ramps the rail up
+(``SimRamp``, built by ``regulator.ramp``) instead ramps the rail up
 over that time, and its run gets a verdict: does the pin release only once
 the rail is in band?
 Any failure (ngspice missing, a non-zero exit, a timeout, unreadable output)

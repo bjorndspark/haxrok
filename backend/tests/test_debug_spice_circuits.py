@@ -11,7 +11,8 @@ import pytest
 
 from app.features.debug import spice_circuits as sc
 from app.features.debug.circuit import pins, roles
-from app.features.debug.facts import DatasheetReading
+from app.features.debug.datasheets.facts import DatasheetReading
+from app.features.debug.datasheets.regulator import ratings, supply_range
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     LimitFact,
@@ -160,7 +161,7 @@ def _jobs(
 
 
 def test_ratings_read_the_regulators_datasheet_facts():
-    rate = sc.ratings(_tps_facts(dropout=True))
+    rate = ratings(_tps_facts(dropout=True))
     assert rate.current == 2
     assert rate.accuracy == pytest.approx(0.01) and rate.accuracy_cited
     assert rate.startup == pytest.approx(545e-6)  # both times; the PG delay isn't one
@@ -169,28 +170,28 @@ def test_ratings_read_the_regulators_datasheet_facts():
 
 
 def test_ratings_fall_back_without_facts():
-    rate = sc.ratings([_fact("Output current limit", None, 3, None, "A")])
+    rate = ratings([_fact("Output current limit", None, 3, None, "A")])
     assert rate.current is None  # a limit isn't a rating
     assert rate.accuracy == 0.05 and not rate.accuracy_cited
     assert rate.startup is None and rate.dropout is None and rate.vin is None
-    assert sc.ratings([_fact("Input voltage", 2.5, 3.3, 5.5)]).vin == pytest.approx(3.3)
+    assert ratings([_fact("Input voltage", 2.5, 3.3, 5.5)]).vin == pytest.approx(3.3)
 
 
 def test_ratings_take_a_rated_current_given_only_as_a_minimum():
     # TPS63070: "output current: min 2 A (VIN >= 4.5 V ...)"
-    assert sc.ratings([_fact("output current", 2, None, None, "A")]).current == 2
+    assert ratings([_fact("output current", 2, None, None, "A")]).current == 2
 
 
 def test_ratings_read_a_switch_current_limit_not_an_output_limit():
-    rate = sc.ratings(
+    rate = ratings(
         [
             _fact("Output current limit", None, 3, None, "A"),
             _fact("Switch current limit", 3.5, 4.0, 4.5, "A"),
         ]
     )
     assert (rate.switch_limit, rate.switch_page) == (4.5, 1)  # the most it lets through
-    assert sc.ratings([_fact("Output current limit", None, 3, None, "A")]).switch_limit is None
-    assert sc.ratings([_fact("Peak current limit", None, 1800, None, "mA")]).switch_limit == 1.8
+    assert ratings([_fact("Output current limit", None, 3, None, "A")]).switch_limit is None
+    assert ratings([_fact("Peak current limit", None, 1800, None, "mA")]).switch_limit == 1.8
 
 
 def test_supply_range_is_the_widest_that_holds_the_rail():
@@ -200,8 +201,8 @@ def test_supply_range_is_the_widest_that_holds_the_rail():
         _fact("VDD rising threshold", 1.6, None, 1.8),
         _fact("Supply voltage VBAT", 1.0, None, 1.8),
     ]
-    assert sc.supply_range(facts, 3.3) == (1.7, 3.6)
-    assert sc.supply_range(facts[2:], 3.3) is None
+    assert supply_range(facts, 3.3) == (1.7, 3.6)
+    assert supply_range(facts[2:], 3.3) is None
 
 
 # --- decks -------------------------------------------------------------------

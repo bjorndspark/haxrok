@@ -30,8 +30,8 @@ from app.features.debug import (
 )
 from app.features.debug.circuit import pins, power, reference, roles
 from app.features.debug.circuit.calculations.lookup import format_calculations
+from app.features.debug.datasheets.facts import DatasheetReading
 from app.features.debug.evidence import EvidenceContext
-from app.features.debug.facts import DatasheetReading
 from app.features.debug.kicad.board import Board
 from app.features.debug.kicad.design import Design, Label, compact, format_erc
 from app.features.debug.schemas import (

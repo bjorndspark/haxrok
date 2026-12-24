@@ -50,8 +50,9 @@ from app.features.debug import (
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.circuit.calculations.rc import RcLine
-from app.features.debug.datasheet import DatasheetFinder
-from app.features.debug.facts import DatasheetReading, FactReader
+from app.features.debug.datasheets import regulator
+from app.features.debug.datasheets.datasheet import DatasheetFinder
+from app.features.debug.datasheets.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.board import Board
 from app.features.debug.kicad.board import parse as parse_board
 from app.features.debug.kicad.cli import KicadRunner
@@ -427,7 +428,7 @@ async def _ramped_simulations(
     except Exception:
         logger.warning("datasheet reading failed; RC rails stay steps", exc_info=True)
         got = DatasheetReading()
-    jobs = [spice.with_ramp(job, spice_circuits.ramp(ref, got)) for job, ref in fed]
+    jobs = [spice.with_ramp(job, regulator.ramp(ref, got)) for job, ref in fed]
     async for ev in _simulations(jobs, ngspice):
         yield ev
 

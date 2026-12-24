@@ -10,8 +10,8 @@ import httpx
 import pytest
 
 from app.core.config import settings
-from app.features.debug import datasheet
-from app.features.debug.datasheet import (
+from app.features.debug.datasheets import datasheet
+from app.features.debug.datasheets.datasheet import (
     LCSC_PRODUCT_URL,
     Datasheets,
     DatasheetStore,

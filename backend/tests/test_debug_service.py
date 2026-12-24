@@ -19,12 +19,13 @@ from app.core.errors import BadRequestError, UpstreamError
 from app.features.debug import diagram, evidence, prompt, record, replay, router, service
 from app.features.debug.circuit import pins
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
+from app.features.debug.datasheets import regulator
+from app.features.debug.datasheets.facts import DatasheetReading, FactReader
+from app.features.debug.datasheets.pdf import Page
 from app.features.debug.evidence import EvidenceContext
-from app.features.debug.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.cli import KicadOutput
 from app.features.debug.kicad.design import Design, Label, Node, Part, parse_labels, parse_netlist
 from app.features.debug.kicad.project import Project, load_project, missing_sheets, normalize_paths
-from app.features.debug.pdf import Page
 from app.features.debug.prompt import number_symptoms
 from app.features.debug.schemas import (
     Analysis,
@@ -712,10 +713,7 @@ async def _ramped(design: Design, reading: DatasheetReading, fake: FakeSpice):
     ref = spice_circuits.regulator_of(design, job.line.rail)
     assert ref == "U2"
     (sim,) = [
-        s
-        async for s in spice.simulate(
-            [spice.with_ramp(job, spice_circuits.ramp(ref, reading))], fake
-        )
+        s async for s in spice.simulate([spice.with_ramp(job, regulator.ramp(ref, reading))], fake)
     ]
     return sim
 
@@ -790,7 +788,7 @@ async def test_without_a_start_up_time_the_rail_stays_a_step_and_the_caption_say
 
 
 def test_an_uncited_accuracy_is_assumed_and_an_absurd_start_up_time_dropped():
-    from app.features.debug.spice_circuits import ramp
+    from app.features.debug.datasheets.regulator import ramp
 
     assert ramp("U2", DatasheetReading()).model_dump() == {
         "regulator": "U2",

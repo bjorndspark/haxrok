@@ -46,8 +46,8 @@ from judged import BUG, UNJUDGED, Entry, Groups, hypothesis_cites, judge, load
 
 from app.core.clock import get_clock  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug.datasheet import HttpFetcher  # noqa: E402
-from app.features.debug.facts import DatasheetReading  # noqa: E402
+from app.features.debug.datasheets.datasheet import HttpFetcher  # noqa: E402
+from app.features.debug.datasheets.facts import DatasheetReading  # noqa: E402
 
 SEVERITIES = ("will_fail", "may_fail", "improve")
 # Judgement columns, in table order; real and wrong count drafts apart.

@@ -68,7 +68,6 @@ import asyncio
 import math
 import re
 import time
-from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -82,16 +81,15 @@ from app.features.debug.circuit.values import (
     parse_henries,
     parse_ohms,
 )
-from app.features.debug.facts import DatasheetReading
+from app.features.debug.datasheets.facts import DatasheetReading
+from app.features.debug.datasheets.regulator import Ratings, ratings, supply_range
 from app.features.debug.kicad.design import Design, is_inductor
 from app.features.debug.schemas import (
-    LimitFact,
     PowerPart,
     PowerTree,
     SimAnalysis,
     SimLevel,
     SimPeak,
-    SimRamp,
     Simulation,
     SimVerdict,
     SpiceModelStatus,
@@ -112,7 +110,6 @@ _SWEEP = 500e-6  # the dropout sweep's length
 _LIGHT = 0.1  # the load step's light load, as a share of the rated current
 _POINTS = 240  # samples sent to the UI (a min/max envelope)
 _DECK_CHARS = 4000  # Simulation.deck's limit
-_DEFAULT_ACCURACY = 0.05
 _DEFAULT_SUPPLY = 0.10  # downstream supply range without facts: nominal ±10 %
 _DROPOUT_HEADROOM = 0.10  # flagged when regulation is lost this close to nominal
 # Switching models (a switch-node pin) need the hand-built study's settings
@@ -163,47 +160,6 @@ _PG_PIN = re.compile(r"PG|PGOOD|POWERGOOD|PWRGD")
 _ENABLE_PIN = re.compile(r"(EN|CE|SHDN|ON|ENABLE)\d*")
 _GROUND_PIN = re.compile(r"(A|D|P|S)?GND\d*|VSS\d*|EP|E?PAD|THERMALPAD")
 _IC_REF = re.compile(r"(U|IC)\d+", re.IGNORECASE)
-
-# Facts, matched on LimitFact.parameter.
-_CURRENT = re.compile(r"(output|load)\s+current|^I_?OUT\b|^IO\b", re.IGNORECASE)
-_NOT_RATED = re.compile(r"sink|sourc|limit|short|leak|quiescent|shut|switch|protect", re.IGNORECASE)
-_SWITCH_LIMIT = re.compile(
-    r"(switch|inductor|peak|valley)\s+current\s+limit|current\s+limit.*switch|^I_?LIM",
-    re.IGNORECASE,
-)
-_ACCURACY = re.compile(r"(output|feedback)\s+voltage.*(accura|toleran)", re.IGNORECASE)
-_DROPOUT = re.compile(r"dropout", re.IGNORECASE)
-_STARTUP = re.compile(
-    r"start-?up|soft-?start|ramp\s+time|^t_?ramp|^tss|delay.*\b(en|enable)\b",
-    re.IGNORECASE,
-)
-_NOT_STARTUP = re.compile(r"power[\s-]*good|\bPG\b", re.IGNORECASE)
-_INPUT = re.compile(r"input\s+voltage|^V_?IN\b", re.IGNORECASE)
-_VIN_CONDITION = re.compile(r"V_?IN\s*=\s*(\d+(?:\.\d+)?)\s*V\b", re.IGNORECASE)
-_SUPPLY = re.compile(r"supply|\bV_?DD|\bV_?CC|IOVDD|operating\s+voltage", re.IGNORECASE)
-_NOT_SUPPLY = re.compile(
-    r"threshold|high|low|differ|variation|absolute|ripple|current|reset|\bPOR\b|\bBOR\b"
-    r"|rejection",
-    re.IGNORECASE,
-)
-
-# Units as LimitFact gives them, uppercased with µ as U.
-_SCALE = {"": 1.0, "M": 1e-3, "U": 1e-6, "N": 1e-9}
-
-
-@dataclass(frozen=True)
-class Ratings:
-    """A regulator's numbers from its datasheet facts (SI units)."""
-
-    current: float | None = None  # rated output current, A
-    current_page: int | None = None  # the datasheet page it's on
-    switch_limit: float | None = None  # switch current limit, A
-    switch_page: int | None = None
-    accuracy: float = _DEFAULT_ACCURACY  # output accuracy, as a fraction
-    accuracy_cited: bool = False
-    dropout: float | None = None  # V
-    startup: float | None = None  # summed start-up times, s
-    vin: float | None = None  # typical input, V
 
 
 @dataclass(frozen=True)
@@ -349,127 +305,6 @@ class Corner:
 NOMINAL = Corner("nominal")
 
 
-# --- datasheet facts -------------------------------------------------------
-
-
-def scaled(value: float | None, unit: str, kind: str) -> float | None:
-    """``value`` in SI units when ``unit`` is of ``kind`` ("A", "V", "s")."""
-    u = unit.strip().replace("μ", "U").replace("µ", "U").upper()
-    if value is None or not u.endswith(kind.upper()):
-        return None
-    scale = _SCALE.get(u[: -len(kind)])
-    return None if scale is None else value * scale
-
-
-def ratings(limits: Sequence[LimitFact]) -> Ratings:
-    """The regulator's rated current, accuracy, dropout, start-up time and
-    typical input, as its datasheet facts give them."""
-    current = None
-    current_page = None
-    switch_limit = None
-    switch_page = None
-    accuracy = None
-    dropout = None
-    startup = 0.0
-    timed = False
-    vin = None
-    conditions: Counter[float] = Counter()
-    for lim in limits:
-        p = lim.parameter
-        for m in _VIN_CONDITION.finditer(lim.conditions):
-            conditions[float(m.group(1))] += 1
-        if current is None and _CURRENT.search(p) and not _NOT_RATED.search(p):
-            # a rating may be only a guaranteed minimum ("min 2 A")
-            rated = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
-            current = scaled(rated, lim.unit, "A")
-            current_page = lim.page
-        elif switch_limit is None and _SWITCH_LIMIT.search(p):
-            # the highest the part lets through: max, else typ, else min
-            got = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
-            switch_limit = scaled(got, lim.unit, "A")
-            switch_page = lim.page if switch_limit else None
-        elif accuracy is None and _ACCURACY.search(p) and lim.unit.strip() == "%":
-            bounds = [abs(b) for b in (lim.min, lim.max) if b is not None]
-            accuracy = max(bounds) / 100 if bounds else None
-        elif dropout is None and _DROPOUT.search(p):
-            dropout = scaled(lim.typ if lim.typ is not None else lim.max, lim.unit, "V")
-        elif _STARTUP.search(p) and not _NOT_STARTUP.search(p):
-            t = scaled(lim.typ if lim.typ is not None else lim.max, lim.unit, "s")
-            if t is not None:
-                startup += t
-                timed = True
-        elif vin is None and _INPUT.search(p):
-            vin = scaled(lim.typ, lim.unit, "V")
-    if vin is None and conditions:
-        vin = conditions.most_common(1)[0][0]
-    return Ratings(
-        current=current if current and current > 0 else None,
-        current_page=current_page if current and current > 0 else None,
-        switch_limit=switch_limit if switch_limit and switch_limit > 0 else None,
-        switch_page=switch_page if switch_limit and switch_limit > 0 else None,
-        accuracy=accuracy or _DEFAULT_ACCURACY,
-        accuracy_cited=accuracy is not None,
-        dropout=dropout,
-        startup=startup if timed else None,
-        vin=vin,
-    )
-
-
-def regulator_of(design: Design, net: str) -> str | None:
-    """The regulator feeding ``net``: an IC with an input pin and either an
-    output pin (by its symbol's pin name) on ``net`` (an LDO) or a switch
-    pin that reaches ``net`` through an inductor (a buck). None for a rail
-    from USB, a battery or a connector."""
-    nodes = design.nets.get(net, [])
-    outputs = [n for n in nodes if _is_ic(n.ref) and _OUT_PIN.fullmatch(_norm(n.function))]
-    # A buck's output is the inductor's far end: LX/SW -> L -> the rail.
-    for coil in (n for n in nodes if is_inductor(design, n.ref)):
-        for _, sw_net in _pins_of(design, coil.ref):
-            outputs += [
-                n
-                for n in design.nets.get(sw_net, [])
-                if sw_net != net and _is_ic(n.ref) and _SW_PIN.fullmatch(_norm(n.function))
-            ]
-    for node in outputs:
-        names = (
-            _norm(design.pin_name(f"{node.ref}.{pin}")) for pin, _ in _pins_of(design, node.ref)
-        )
-        if any(_IN_PIN.fullmatch(n) for n in names):
-            return node.ref
-    return None
-
-
-def ramp(ref: str, reading: DatasheetReading) -> SimRamp:
-    """How regulator ``ref``'s rail comes up, for plan 003's enable/reset
-    RC run: its start-up time and output accuracy from the same datasheet
-    facts the vendor-model run reads. No start-up time (or an implausible
-    one, over 1 s) leaves ``t_s`` None and the run a step."""
-    rate = ratings(reading.limits.get(ref, []))
-    t_s = rate.startup if rate.startup is not None and 0 < rate.startup <= 1.0 else None
-    cited = rate.accuracy_cited and rate.accuracy < 0.5
-    return SimRamp(
-        regulator=ref[:40],
-        t_s=t_s,
-        accuracy=rate.accuracy if cited else _DEFAULT_ACCURACY,
-        accuracy_cited=cited,
-    )
-
-
-def supply_range(limits: Sequence[LimitFact], nominal: float) -> tuple[float, float] | None:
-    """An IC's operating supply range (V) that contains ``nominal``, the
-    widest when its facts give several (VDD, VDDA)."""
-    best: tuple[float, float] | None = None
-    for lim in limits:
-        if not _SUPPLY.search(lim.parameter) or _NOT_SUPPLY.search(lim.parameter):
-            continue
-        lo, hi = scaled(lim.min, lim.unit, "V"), scaled(lim.max, lim.unit, "V")
-        if lo is None or hi is None or lo <= 0 or not lo <= nominal <= hi:
-            continue
-        if best is None or hi - lo > best[1] - best[0]:
-            best = (lo, hi)
-    return best
-
-
 # --- the circuit -------------------------------------------------------------
 
 
@@ -506,6 +341,30 @@ def _value(letter: str, value: str) -> float | None:
         return parse_farads(value)
     if letter == "L":
         return parse_henries(value)
+    return None
+
+
+def regulator_of(design: Design, net: str) -> str | None:
+    """The regulator feeding ``net``: an IC with an input pin and either an
+    output pin (by its symbol's pin name) on ``net`` (an LDO) or a switch
+    pin that reaches ``net`` through an inductor (a buck). None for a rail
+    from USB, a battery or a connector."""
+    nodes = design.nets.get(net, [])
+    outputs = [n for n in nodes if _is_ic(n.ref) and _OUT_PIN.fullmatch(_norm(n.function))]
+    # A buck's output is the inductor's far end: LX/SW -> L -> the rail.
+    for coil in (n for n in nodes if is_inductor(design, n.ref)):
+        for _, sw_net in _pins_of(design, coil.ref):
+            outputs += [
+                n
+                for n in design.nets.get(sw_net, [])
+                if sw_net != net and _is_ic(n.ref) and _SW_PIN.fullmatch(_norm(n.function))
+            ]
+    for node in outputs:
+        names = (
+            _norm(design.pin_name(f"{node.ref}.{pin}")) for pin, _ in _pins_of(design, node.ref)
+        )
+        if any(_IN_PIN.fullmatch(n) for n in names):
+            return node.ref
     return None
 
 
