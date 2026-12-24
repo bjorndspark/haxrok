@@ -569,3 +569,92 @@ answer). The bug ranked #1 in all 3. Their 5 rework steps tack a
 capacitor at U1, reflow joints, swap L1 and wire J4 to the loads apart:
 none is a cut, a jumper or a drilled via, so none is linked to the
 board and none rejected. The board check is covered by tests only.
+
+## Scorecard: a coding agent
+
+`make eval-agent` (plan 015) has a coding agent review the same cases in
+place of the gateway's model, and `scorecard.py` scores the answers with the
+same `Auto-check:` and `judged.md` rules:
+
+```sh
+make eval-agent                                    # Claude Code, all cases, 1 run each
+make eval-agent n=2 cases=rp-micro-no-fault,furby-boot-cap
+make eval-agent from=evals/results/scorecard/<agent>_<model>/<UTC time>
+```
+
+`from=` carries on with a sweep that stopped: only the runs with no answer
+yet run. A larger `n=` with `from=` adds runs to a finished sweep.
+A sweep stops before the reviews when a datasheet's session failed (a usage
+limit, an outage, a timeout), and `from=` tries that datasheet again.
+
+`agent_input.py` builds each case's input as `make eval-app mode=review`
+does, and writes the input in the files `review.sh prepare` writes, with the
+same prompts. `scripts/agent/eval.sh` then starts the coding agent on the
+host, 6 sessions at once (`JOBS`): first one session per datasheet, then one
+per review. Cases that share a datasheet share one read of it, as in the
+app's cache, and the app's own check drops the facts it can't hold to a page
+or a pin.
+
+- **What a session can read.** Each session runs in a new folder outside the
+  repo that holds only its own input, with file tools only. The sweep starts
+  with a probe session, and stops when the coding agent can read a file in
+  the repo, where `expected.md` and `judged.md` are.
+- **What differs from the skill `review-board`.** The skill corrects its
+  answer after `review.sh check`; a session here gets no `check`, so its first
+  answer is scored, as the gateway model's is. A session also reads one
+  datasheet, where the skill reads all of them in one session.
+- **Failed runs.** A run with no answer, or with an answer that doesn't fit
+  the schema, counts as a failed run.
+
+The scorecard goes to `results/scorecard/<agent>_<model>/<UTC time>/`, with
+the coding agent's version in `scorecard.md`, and beside each run's analysis
+its log (`run-<i>-session.log`).
+
+### Claude Code, 2026-12-25
+
+Claude Code 2.1.358 on `claude-opus-5-6`, review mode, every case once
+(`results/scorecard/claude-code_claude-opus-5-6/20261224T165705Z/`): 19
+runs, 0 failed, 87 issues, 17 unjudged. A review took 81–234 s, and
+the sweep cost about $30 at API prices, as Claude Code reports it.
+
+One run per case can't show how much the answers vary from run to run, so
+these numbers are not comparable one to one with the 3 runs per case of the
+baseline sweeps.
+
+Misses, by case kind:
+
+| Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
+|---|---|---|---|---|
+| Planted (11) | 11 | 9 | 11 | 0 |
+| Real bug (4) | 4 | 2 | 3 | 1 |
+
+The miss is `artemia-fet-pinout`, which the gateway's model also missed in
+every run. `rust-board-usb-no-esd` ranked its bug #4,
+`enviro-node-usb-backfeed` #3 and `orbit-vdda-late` #2.
+
+Issues judged wrong, per board:
+
+| Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
+|---|---|---|---|---|---|---|
+| rust-board (4 planted) | 4 | 20 | 5 | 9 | 0 | 6 |
+| orbit (4 planted) | 4 | 20 | 5 | 8 | 7 | 0 |
+| rp-micro (2 planted, 1 unmodified) | 3 | 8 | 2 | 3 | 2 | 1 |
+| `samd21-breakout-no-fault` | 1 | 5 | – | 1 | 2 | 2 |
+| `usbc-buck-no-fault` | 1 | 5 | – | 3 | 1 | 1 |
+| `usbc-buck-cin-far` | 1 | 5 | 1 | 2 | 1 | 1 |
+| `moist-sensor-no-fault` | 1 | 4 | – | 1 | 2 | 1 |
+| `furby-boot-cap` | 1 | 5 | 1 | 0 | 1 | 3 |
+| `artemia-fet-pinout` | 1 | 5 | 0 | 4 | 0 | 1 |
+| `enviro-node-usb-backfeed` | 1 | 5 | 1 | 3 | 0 | 1 |
+| `lpddr5-fb-no-divider` | 1 | 5 | 1 | 2 | 2 | 0 |
+| All | 19 | 87 | 16 | 36 | 18 | 17 |
+
+On the 4 unmodified boards the reviews raised 17 issues, none of them
+will-fail; 6 of the 17 are wrong and 5 unjudged.
+
+Read by hand, 6 issues match a `judged.md` entry about something else, so
+their verdicts say nothing about them. Counted wrong: `furby-boot-cap` #2,
+`moist-sensor-no-fault` #2, `usbc-buck-no-fault` #1 and `usbc-buck-cin-far`
+#5. Counted real: `usbc-buck-no-fault` #2 and `usbc-buck-cin-far` #2. The
+`judged.md` files are unchanged. `orbit-l2-shorted` counts 2 bugs because its
+issue about L1's part number also matches the `Auto-check:`.

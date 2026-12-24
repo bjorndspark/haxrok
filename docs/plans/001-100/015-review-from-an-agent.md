@@ -39,7 +39,7 @@ Four constraints shape the plan:
 | 1 | A command prepares a review and checks an answer, with no model call | done |
 | 2 | The skill `review-board` runs a review in Claude Code | done |
 | 3 | The agent reads the datasheets | done |
-| 4 | An agent's reviews are scored against the baseline | proposed |
+| 4 | An agent's reviews are scored against the baseline | done |
 | 5 | The skill works in Codex and opencode | proposed |
 | 6 | The agent runs the simulations | later |
 | 7 | The agent debugs from bench symptoms | later |
@@ -262,7 +262,7 @@ IC with no kept fact as having facts. One was skipped: a ref with shell
 characters never reaches the datasheets, because `design.is_ic` accepts only
 `U<n>` and `IC<n>`; a test now holds that. No review saw those fixes.
 
-## 4. An agent's reviews are scored against the baseline: proposed
+## 4. An agent's reviews are scored against the baseline: done
 
 - An eval case has a compact netlist, not a KiCad project, so the case's
   input comes from `app_prompts.build_input`, written in the shape
@@ -279,9 +279,51 @@ characters never reaches the datasheets, because `design.is_ic` accepts only
 Decided (2026-12-25): the loop runs each of the 19 cases once in Claude Code.
 Two more runs of each case wait until the user has seen the scores.
 
+Decided (2026-12-25), defaults taken in loop:
+
+- The command is `make eval-agent` (`scripts/agent/eval.sh`), and
+  `evals/agent_input.py` writes the input. `from=` carries on with a sweep
+  that stopped.
+- The agent's first answer is scored, with no `check` and no corrections, as
+  the gateway model's first answer is in the baseline.
+- Cases that share a datasheet share one read of it, in a session of its own,
+  as in the app's cache. The skill reads every datasheet in one session.
+- Claude Code runs with `--restricted` and file tools only, so no permission
+  check is bypassed. A probe session comes first, and the sweep stops unless
+  the agent tried to read a file in the repo and was refused.
+- 6 sessions run at once.
+- The picking of cases in `agent_input.py` is a second copy of
+  `scorecard.py`'s, and the sessions' prompts restate steps 3 to 6 of the
+  skill `review-board`, which a session outside the repo can't read.
+- The reviewer ran through the `/code-review` skill, as in step 2.
+
+Proposed: judge the 17 unjudged issues, and narrow the `judged.md` entries that
+matched 6 issues about something else (`evals/README.md` names them). Both
+change what the baseline is scored by, so the user confirms them.
+
+Proposed: two more runs of each case, once the user has seen the scores:
+`make eval-agent n=3 from=<the sweep's folder>`.
+
 **Checks:** `evals/README.md` records misses and wrong issues beside the
 baseline, with the coding agent, its version and its model. One run per case
 is not compared with three as if they were equal.
+`backend/tests/evals/test_agent_input.py` (5 tests) failed on the missing
+module before the build, tried on a copy of the old code, and passes after.
+The sweep: 19 runs, 0 failed; the bug ranked first in 11 of 15, ranked at all
+in 14, missed in 1. The probe's read of a repo file was refused, and no other
+session tried to read outside its folder. With a stand-in for `claude`: a
+failed datasheet session stopped the sweep, `from=` finished both runs, and a
+probe that read the file or never tried stopped the sweep. All lint and test
+targets passed (617 backend, 68 frontend). Copies: `grep` for `FactReader(`
+found `app_prompts.py:204` and `router.py:182`, which call the model; for
+`known = sorted` found `scorecard.py:425`, the copy above. Names: `grep` for
+`class No` found `NoDatasheets` and `NoSpiceModels`, which `NoCache` follows.
+Bugs found: The rest: a timeout stopped the shell around the agent, not the
+agent. Round 1 (`claude`, `/code-review medium`) had three findings, all
+fixed after the sweep ran: `from=` without `n=` dropped the later runs; a
+failed datasheet session was never tried again; the probe passed when the
+agent never tried the read. The sweep isn't affected: every datasheet was
+read, and its probe's log shows the refusal. No review saw those fixes.
 
 ## 5. The skill works in Codex and opencode: proposed
 

@@ -20,6 +20,10 @@ without calling the model; it rewrites that folder's scorecard and
 unjudged.md:
   make eval-score from=evals/results/scorecard/<model>/<time>
 
+A coding agent's sweep (``agent_input.py``, ``scripts/agent/eval.sh``) is
+scored from the answers it saved, with no model call here:
+  scorecard.py --agent evals/results/scorecard/<agent>_<model>/<time> [--n 1]
+
 Every case's datasheets are read first, through the AI answer cache as the
 app reads them, so each run gets the same facts. Then the cache is turned
 off (``AI_CACHE_TTL_S = 0``, this process only) for the reviews: with it
@@ -39,6 +43,8 @@ import traceback
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from pydantic import ValidationError
+
 # app_prompts puts the backend (/app) on sys.path, so `app.*` imports below.
 from app_prompts import ROOT, answer, ic_parts, parse_compact, read_datasheets
 from gonogo import auto_check
@@ -48,6 +54,7 @@ from app.core.clock import get_clock  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.features.debug.datasheets.datasheet import HttpFetcher  # noqa: E402
 from app.features.debug.datasheets.facts import DatasheetReading  # noqa: E402
+from app.features.debug.schemas import Analysis, Claim  # noqa: E402
 
 SEVERITIES = ("will_fail", "may_fail", "improve")
 # Judgement columns, in table order; real and wrong count drafts apart.
@@ -182,10 +189,11 @@ def summary(cases: list[Case]) -> dict[str, int]:
 def markdown(cases: list[Case], meta: dict[str, object]) -> str:
     """The scorecard as a markdown table plus its totals."""
     s = summary(cases)
+    agent = f", coding agent {meta['agent']}" if "agent" in meta else ""
     lines = [
         f"# Scorecard {meta['time']}",
         "",
-        f"Model `{meta['model']}`, review mode, {meta['n']} runs per case.",
+        f"Model `{meta['model']}`{agent}, review mode, {meta['n']} runs per case.",
         "",
         "| Case | Check | Rank per run | Issues per run (will fail/may fail/improve) "
         "| Judged per run (bug/real/wrong/unjudged) |",
@@ -282,7 +290,41 @@ def rescore(out_dir: pathlib.Path) -> None:
             run.seconds = r["seconds"]
             case.runs.append(run)
         cases.append(case)
-    meta = {k: saved[k] for k in ("time", "model", "n", "mode")}
+    meta = {k: saved[k] for k in ("time", "agent", "model", "n", "mode") if k in saved}
+    write(cases, meta, out_dir)
+
+
+def score_agent(out_dir: pathlib.Path, n: int) -> None:
+    """Score a coding agent's sweep from its ``<case>/run-<i>-answer.json``
+    files, up to run ``n``. A run with no answer, or with one that doesn't fit
+    the schema, is a failed run: the web page's model is held to the schema too."""
+    sweep = json.loads((out_dir / "agent.json").read_text())
+    cases = []
+    for name in sweep["cases"]:
+        case_dir = ROOT / "cases" / name
+        groups, entries = auto_check(case_dir), load(case_dir)
+        case = Case(name, check_text(groups))
+        for i in range(1, n + 1):
+            stem = out_dir / name / f"run-{i}"
+            seconds = pathlib.Path(f"{stem}-seconds.txt")
+            took = float(seconds.read_text()) if seconds.exists() else 0.0
+            try:
+                raw = pathlib.Path(f"{stem}-answer.json").read_text()
+                a = Analysis[Claim].model_validate_json(raw)
+            except FileNotFoundError:
+                case.runs.append(Run(i, seconds=took, error="no answer"))
+                continue
+            except ValidationError as e:
+                error = f"the answer doesn't fit the schema: {e.error_count()} errors"
+                case.runs.append(Run(i, seconds=took, error=error))
+                continue
+            # The file rescore and unjudged.md read, as the web page's runs have.
+            pathlib.Path(f"{stem}-analysis.json").write_text(a.model_dump_json(indent=1))
+            run = score_run(i, a.model_dump(), groups, entries)
+            run.seconds = took
+            case.runs.append(run)
+        cases.append(case)
+    meta = {k: sweep[k] for k in ("time", "agent", "model")} | {"n": n, "mode": "review"}
     write(cases, meta, out_dir)
 
 
@@ -365,7 +407,14 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=3, help="runs in flight at once")
     ap.add_argument("--timeout", type=float, default=settings.DEBUG_AI_TIMEOUT_S)
     ap.add_argument("--rescore", type=pathlib.Path, help="a saved sweep's folder to score again")
+    ap.add_argument("--agent", type=pathlib.Path, help="a coding agent's sweep to score")
     args = ap.parse_args()
+    if args.agent:
+        out_dir = ROOT.parent / args.agent
+        score_agent(out_dir, args.n)
+        print((out_dir / "scorecard.md").read_text())
+        print(f"Written to {args.agent}; unjudged issues in unjudged.md")
+        return
     if args.rescore:
         # Given from the repo root (evals/results/...); evals/ is /evals here.
         out_dir = ROOT.parent / args.rescore

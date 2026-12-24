@@ -43,6 +43,7 @@ backend/tests/           # fake the gateway
   test_structure.py      # the debug folders' layer order, and the limits
   debug/<path>/test_<module>.py  # mirrors features/debug/<path>/<module>.py
   scripts/test_<script>.py       # mirrors backend/scripts/<script>.py
+  evals/test_<script>.py         # mirrors evals/<script>.py
 frontend/src/
   app/                   # shell: routes, providers, index.css
   features/<name>/       # index.ts is the public API; internals are private
@@ -137,6 +138,10 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
 - `make eval-score [n=3] [cases=a,b]` — every eval case (or the list) in
   review mode n times, scored: per run the bug's rank and the issues by
   severity, written to `evals/results/scorecard/` (`evals/scorecard.py`)
+- `make eval-agent [agent=claude] [n=1] [cases=a,b] [from=<folder>]` — the
+  same cases reviewed by a coding agent on the host, each session in a folder
+  outside the repo, and scored the same way (`scripts/agent/eval.sh`,
+  `evals/agent_input.py`); `from=` carries on with a sweep that stopped
 - `make spice-corpus` — download TI's SPICE models through the app's finder
   (plus any put in `data/spice-corpus/manual/`) and load-check each in
   ngspice (`backend/scripts/spice_corpus.py`); not committed, not in CI
@@ -214,4 +219,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/015-review-from-an-agent.md`: step 4.
+1. `docs/plans/001-100/015-review-from-an-agent.md`: step 5.

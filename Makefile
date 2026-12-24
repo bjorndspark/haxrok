@@ -1,7 +1,7 @@
 .PHONY: help infra infra-down infra-logs dev up build install \
 	test test-backend test-frontend \
 	lint lint-ruff lint-ruff-format lint-mypy lint-eslint lint-tsc lint-prettier format \
-	down logs clean purge issues fix-issue docs docs-serve eval-app eval-score spice-corpus replay
+	down logs clean purge issues fix-issue docs docs-serve eval-app eval-score eval-agent spice-corpus replay
 
 help:
 	@echo "Usage: make <target>"
@@ -24,6 +24,7 @@ help:
 	@echo "  docs-serve browse docs/ with mkdocs at http://localhost:\$$DOCS_HOST_PORT"
 	@echo "  eval-app   run an eval case through the app's debug prompts: make eval-app case=rust-board-fb-swapped [mode=review] [sim=startup]"
 	@echo "  eval-score score every eval case in review mode over n runs: make eval-score [n=3] [cases=a,b]"
+	@echo "  eval-agent review the eval cases with a coding agent and score its answers: make eval-agent [agent=claude] [n=1] [cases=a,b] [from=<folder>]"
 	@echo "  spice-corpus  download TI's SPICE models (plus data/spice-corpus/manual/) and load-check each in ngspice"
 	@echo "  replay     re-check a recorded run's answer with the current checker, no model call: make replay run=<id>"
 	@echo "  issues     list open GitHub issues"
@@ -125,6 +126,12 @@ eval-score:
 	docker compose exec --user $(shell id -u):$(shell id -g) -e LOG_FILE= \
 		backend .venv/bin/python /evals/scorecard.py \
 		$(if $(from),--rescore $(from),--n $(or $(n),3) $(if $(cases),--cases $(cases)))
+
+# The same cases reviewed by a coding agent in place of the gateway's model,
+# scored the same way (scripts/agent/eval.sh). from=<its folder> carries on.
+eval-agent:
+	./scripts/agent/eval.sh $(or $(agent),claude) \
+		$(if $(n),--n $(n)) $(if $(cases),--cases $(cases)) $(if $(from),--from $(from))
 
 # Real vendor models through the load check (backend/scripts/spice_corpus.py);
 # they're downloaded into data/spice-corpus/, not committed.
