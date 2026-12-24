@@ -20,7 +20,7 @@ model failing) leaves its IC on the hand-written table; the review goes on.
 import asyncio
 import hashlib
 import json
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -124,6 +124,95 @@ class DatasheetReading:
         return "\n".join(lines) + "\n" if lines else ""
 
 
+@dataclass(frozen=True)
+class SharedSheet:
+    """A found datasheet, and the ICs that share one read of it."""
+
+    path: Path
+    part: Part  # the first of the ICs; the others differ only in their ref
+    board_pins: list[tuple[str, str]]  # (number, schematic name)
+    key: str  # what its facts are cached under
+    refs: list[str]
+
+    def message(self, pages: Sequence[pdf.Page]) -> str:
+        """The user turn for ``prompt.DATASHEET_FACTS``."""
+        return prompt.build_datasheet_message(
+            value=self.part.value,
+            footprint=self.part.footprint,
+            pins=self.board_pins,
+            pages=[(p.number, p.text) for p in pages],
+        )
+
+
+def shared_sheets(design: Design, sheets: Sequence[DatasheetStatus]) -> list[SharedSheet]:
+    """The found datasheets of the board's ICs. ICs that share a datasheet
+    and pin names (two of the same LDO) share one read."""
+    shared: dict[str, SharedSheet] = {}
+    for sheet in sheets:
+        if sheet.status != "found" or not sheet.path or sheet.ref not in design.parts:
+            continue
+        path, part = Path(sheet.path), design.parts[sheet.ref]
+        board_pins = _board_pins(design, sheet.ref)
+        key = _cache_key(path, part, board_pins)
+        shared.setdefault(key, SharedSheet(path, part, board_pins, key, [])).refs.append(sheet.ref)
+    return list(shared.values())
+
+
+async def pages_to_send(path: Path, read_pdf: PdfReader = pdf.read) -> list[pdf.Page] | str:
+    """The pages of one datasheet to send, or why there are none."""
+    try:
+        pages = await asyncio.to_thread(read_pdf, path)
+    except Exception as e:  # noqa: BLE001 - any parser error on a downloaded file is "unreadable"
+        return f"the PDF couldn't be read ({type(e).__name__})"
+    return pages or "the PDF has no text (a scan?)"
+
+
+def assemble(
+    sheets: Sequence[DatasheetStatus], got: Mapping[str, DatasheetFacts | str]
+) -> DatasheetReading:
+    """The board's reading from each IC's checked facts, or why it has none.
+    The facts are numbered in the order of ``sheets``."""
+    reading = DatasheetReading()
+    n = 0
+    for sheet in sheets:
+        if sheet.ref not in got:
+            continue
+        facts = got[sheet.ref]
+        if isinstance(facts, str):
+            reading.failed[sheet.ref] = facts
+            logger.info("datasheet facts %s (%s): %s", sheet.ref, sheet.value, facts)
+            continue
+        reading.sources[sheet.ref] = sheet.url or "its datasheet"
+        if facts.pins:
+            reading.pins[sheet.ref] = {
+                p.pin: (p.name, f"{p.function} (p.{p.page})") for p in facts.pins
+            }
+            reading.roles[sheet.ref] = {p.pin: p.role for p in facts.pins}
+        if facts.application:
+            reading.application[sheet.ref] = facts.application
+        if facts.limits:
+            reading.limits[sheet.ref] = facts.limits
+        if facts.pin_rules:
+            reading.rules[sheet.ref] = facts.pin_rules
+        if facts.sequencing:
+            reading.sequencing[sheet.ref] = facts.sequencing
+        for page, body in _fact_lines(facts):
+            n += 1
+            reading.facts.append(Fact(f"ds{n}", sheet.ref, page, body))
+        logger.info(
+            "datasheet facts %s (%s): %d pins, %d limits, %d application parts, %d pin rules, "
+            "%d sequencing",
+            sheet.ref,
+            sheet.value,
+            len(facts.pins),
+            len(facts.limits),
+            len(facts.application),
+            len(facts.pin_rules),
+            len(facts.sequencing),
+        )
+    return reading
+
+
 class FactReader:
     """Reads every found datasheet of a board; see the module docstring."""
 
@@ -141,91 +230,34 @@ class FactReader:
         self._slots = asyncio.Semaphore(_PARALLEL)
 
     async def read(self, design: Design, sheets: Sequence[DatasheetStatus]) -> DatasheetReading:
-        """Facts for every IC whose datasheet was found, in parallel. ICs
-        that share a datasheet and pin names (two of the same LDO) share
-        one read."""
-        tasks: dict[str, asyncio.Task[DatasheetFacts | str]] = {}
-        jobs: list[tuple[DatasheetStatus, str]] = []
-        for sheet in sheets:
-            if sheet.status != "found" or not sheet.path or sheet.ref not in design.parts:
-                continue
-            path = Path(sheet.path)
-            board_pins = _board_pins(design, sheet.ref)
-            key = _cache_key(path, design.parts[sheet.ref], board_pins)
-            if key not in tasks:
-                tasks[key] = asyncio.create_task(
-                    self._one(path, design, sheet.ref, board_pins, key)
-                )
-            jobs.append((sheet, key))
-        reading = DatasheetReading()
-        n = 0
-        for sheet, key in jobs:
-            got = await tasks[key]
-            if isinstance(got, str):
-                reading.failed[sheet.ref] = got
-                logger.info("datasheet facts %s (%s): %s", sheet.ref, sheet.value, got)
-                continue
-            reading.sources[sheet.ref] = sheet.url or "its datasheet"
-            if got.pins:
-                reading.pins[sheet.ref] = {
-                    p.pin: (p.name, f"{p.function} (p.{p.page})") for p in got.pins
-                }
-                reading.roles[sheet.ref] = {p.pin: p.role for p in got.pins}
-            if got.application:
-                reading.application[sheet.ref] = got.application
-            if got.limits:
-                reading.limits[sheet.ref] = got.limits
-            if got.pin_rules:
-                reading.rules[sheet.ref] = got.pin_rules
-            if got.sequencing:
-                reading.sequencing[sheet.ref] = got.sequencing
-            for page, body in _fact_lines(got):
-                n += 1
-                reading.facts.append(Fact(f"ds{n}", sheet.ref, page, body))
-            logger.info(
-                "datasheet facts %s (%s): %d pins, %d limits, %d application parts, %d pin rules, "
-                "%d sequencing",
-                sheet.ref,
-                sheet.value,
-                len(got.pins),
-                len(got.limits),
-                len(got.application),
-                len(got.pin_rules),
-                len(got.sequencing),
-            )
-        return reading
+        """Facts for every IC whose datasheet was found, in parallel."""
+        tasks = [(s, asyncio.create_task(self._one(s))) for s in shared_sheets(design, sheets)]
+        got: dict[str, DatasheetFacts | str] = {}
+        for sheet, task in tasks:
+            got |= dict.fromkeys(sheet.refs, await task)
+        return assemble(sheets, got)
 
-    async def _one(
-        self, path: Path, design: Design, ref: str, board_pins: list[tuple[str, str]], key: str
-    ) -> DatasheetFacts | str:
+    async def _one(self, sheet: SharedSheet) -> DatasheetFacts | str:
         """The checked facts for one datasheet, or why there are none."""
-        if hit := await self.cache.get(key):
+        if hit := await self.cache.get(sheet.key):
             try:
                 return DatasheetFacts.model_validate_json(hit)
             except ValidationError:
-                logger.warning("datasheet facts cache entry %s didn't parse; reading again", key)
-        try:
-            pages = await asyncio.to_thread(self.read_pdf, path)
-        except Exception as e:  # noqa: BLE001 - any parser error on a downloaded file is "unreadable"
-            return f"the PDF couldn't be read ({type(e).__name__})"
-        if not pages:
-            return "the PDF has no text (a scan?)"
-        part = design.parts[ref]
-        user = prompt.build_datasheet_message(
-            value=part.value,
-            footprint=part.footprint,
-            pins=board_pins,
-            pages=[(p.number, p.text) for p in pages],
-        )
+                logger.warning(
+                    "datasheet facts cache entry %s didn't parse; reading again", sheet.key
+                )
+        pages = await pages_to_send(sheet.path, self.read_pdf)
+        if isinstance(pages, str):
+            return pages
         try:
             async with self._slots, asyncio.timeout(self.timeout_s):
-                raw = await self.extract(prompt.DATASHEET_FACTS, user)
+                raw = await self.extract(prompt.DATASHEET_FACTS, sheet.message(pages))
         except AppError as e:
             return f"the model couldn't read it: {e.detail}"
         except TimeoutError:
             return f"reading it timed out after {self.timeout_s:g} s"
-        facts = check(raw, {p.number for p in pages}, {number for number, _ in board_pins})
-        await self.cache.put(key, facts.model_dump_json())
+        facts = check(raw, {p.number for p in pages}, {number for number, _ in sheet.board_pins})
+        await self.cache.put(sheet.key, facts.model_dump_json())
         return facts
 
 
