@@ -112,6 +112,12 @@ files with no datasheet found.
 - "No issues" is a valid report, as in review mode today.
 - `README.md` says how to run the skill and who gets the schematic.
 
+Decided (2026-12-24): the two reviews use the open-source boards in
+`tmp/cases/` (not in git): `rp-micro-ldo-en` for the run from start to
+report, and `rp-micro-no-fault` as the unmodified board. The answers to both
+are in the repo, so the two reviews show that the skill works, not how
+accurate the agent is; step 4 measures accuracy.
+
 **Checks:** one review of a real project in Claude Code from start to
 report, and one of an unmodified board, read by hand for invented issues.
 
