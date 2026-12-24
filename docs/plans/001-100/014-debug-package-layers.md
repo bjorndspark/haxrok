@@ -157,7 +157,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | done |
 | 8 | `checks/` holds the checks | done |
 | 9 | `analysis/` holds the model's input and its checked answer | done |
-| 10 | `test_debug_service.py` is split along the modules it tests | proposed |
+| 10 | `test_debug_service.py` is split along the modules it tests | done |
 | 11 | A test fails on an import the layer order doesn't allow | proposed |
 | 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
 
@@ -525,7 +525,7 @@ Bugs found: The rest: the new imports were out of order in four places;
 `ruff check --fix` sorted them. Round 1 (claude, `/code-review medium` started
 from the session, on the session's model, Opus 5.6): no findings.
 
-## 10. `test_debug_service.py` is split along the modules it tests
+## 10. `test_debug_service.py` is split along the modules it tests: done
 
 - Its section comments name most targets: upload to `kicad/test_project.py`,
   pin table to `circuit/test_pins.py`, spice to `spice/test_rc.py` and
@@ -537,6 +537,41 @@ from the session, on the session's model, Opus 5.6): no findings.
 - The shared fakes and boards go to `backend/tests/debug/fakes.py`.
 
 **Check:** as step 2, and the snapshot has the same collected test names.
+
+Decided (2026-12-24), default taken in loop: a helper that tests in one file
+use stays in that file; a helper that tests in several files use goes to
+`backend/tests/debug/fakes.py`, with the helpers it needs.
+Decided (2026-12-24), default taken in loop: tests that section comments don't
+place go to the test file of the module they call: the numbered symptoms, the
+pin warnings and the ask about a ramped RC run to `analysis/test_prompt.py`,
+the diagrams to `analysis/test_diagram.py`, the reference cite to
+`analysis/test_evidence.py`, the part values to `circuit/test_values.py`, and
+`ramp` to `datasheets/test_regulator.py`. The what-if on a ramped RC run goes
+to `test_service_ask.py`, and `test_prepare_load_checks_each_found_model` to
+`test_service.py`.
+Decided (2026-12-24), default taken in loop: three tests stay with their
+section although they call a module of another folder. The two parser tests
+(`parse_labels`, `parse_netlist`) are in `circuit/test_pins.py`, and
+`test_only_a_regulator_output_feeds_a_rail` is in `spice/test_rc.py`.
+`kicad/test_design.py` has its own `NETLIST` and
+`spice/regulators/test_cut.py` its own `_design`, so moving
+`test_parse_netlist_keeps_the_sheet_path` or the regulator test there would
+change the test. The `parse_labels` test shares `POWER_SCH` with the pin tests.
+
+**Checks:** `check.sh` gave the 99 differences of step 9 before the move and
+101 after the move. The two new differences are the path to `golden/` in the
+two tests of a sent board; `GOLDEN` was a difference already and has the new
+path too. The collected test names are the same. The five scripts loaded.
+`make lint` and `make test` passed (566 backend before and after, 68
+frontend), each sub-target run on its own. The largest new file is
+`test_service.py` (761 lines), under the limit of 800.
+Copies: a search for the helpers of `fakes.py` found another `_design` in six
+files, `_files` in `spice/regulators/fakes.py`, `_buck` in
+`checks/test_layout.py` and `_analysis` in `analysis/test_evidence.py` and
+`analysis/test_keys.py`, all there before the move. Names: a search for
+`test_debug_service` outside `docs/plans/` found no match.
+Bugs found: none in the step's own review. Round 1 (claude, `/code-review medium`
+started from the session, on the session's model, Opus 5.6): no findings.
 
 ## 11. A test fails on an import the layer order doesn't allow
 

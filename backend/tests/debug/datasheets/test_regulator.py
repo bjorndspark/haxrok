@@ -3,7 +3,9 @@ datasheet facts."""
 
 import pytest
 
+from app.features.debug.datasheets.facts import DatasheetReading
 from app.features.debug.datasheets.regulator import ratings, supply_range
+from app.features.debug.schemas import LimitFact
 from tests.debug.spice.regulators.fakes import _fact, _tps_facts
 
 
@@ -50,3 +52,27 @@ def test_supply_range_is_the_widest_that_holds_the_rail():
     ]
     assert supply_range(facts, 3.3) == (1.7, 3.6)
     assert supply_range(facts[2:], 3.3) is None
+
+
+def test_an_uncited_accuracy_is_assumed_and_an_absurd_start_up_time_dropped():
+    from app.features.debug.datasheets.regulator import ramp
+
+    assert ramp("U2", DatasheetReading()).model_dump() == {
+        "regulator": "U2",
+        "t_s": None,
+        "accuracy": 0.05,
+        "accuracy_cited": False,
+    }
+    slow = LimitFact(
+        parameter="Soft-start time",
+        kind="characteristic",
+        pins=[],
+        all_pins=False,
+        min=None,
+        typ=3,
+        max=None,
+        unit="s",
+        conditions="",
+        page=1,
+    )
+    assert ramp("U2", DatasheetReading(limits={"U2": [slow]})).t_s is None

@@ -33,6 +33,7 @@ from app.features.debug.schemas import (
     ReworkStep,
     SetupChange,
 )
+from tests.debug.fakes import _buck
 
 
 def _buck_boost_design() -> Design:
@@ -549,3 +550,24 @@ def test_model_output_schema_is_strict_mode_compatible():
         assert obj.get("additionalProperties") is False, obj.get("title")
         assert set(obj.get("required", [])) == set(obj["properties"]), obj.get("title")
     assert '"default"' not in json.dumps(schema)
+
+
+def test_a_reference_cite_must_name_a_known_id():
+    from app.features.debug.analysis.evidence import check_claim
+
+    ctx = EvidenceContext(
+        design=_buck("100k", "22k1"),
+        erc={},
+        pin_data=frozenset(),
+        symptom_ids=frozenset(),
+        measurement_ids=frozenset(),
+        reference_ids=frozenset({"rd1", "cf1"}),
+    )
+    good = Claim(
+        text="The divider sets 3.31 V.",
+        evidence="reference",
+        cites=[Cite(kind="reference", pin=None, net=None, id="cf1")],
+    )
+    bad = good.model_copy(update={"cites": [Cite(kind="reference", pin=None, net=None, id="rd9")]})
+    assert not check_claim(good, ctx).downgraded
+    assert check_claim(bad, ctx).downgraded
