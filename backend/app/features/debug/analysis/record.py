@@ -42,8 +42,8 @@ from pydantic import BaseModel
 
 from app.core.clock import get_clock
 from app.core.logging import get_logger
-from app.features.debug.context import ReviewContext
-from app.features.debug.evidence import EvidenceContext
+from app.features.debug.analysis.context import ReviewContext
+from app.features.debug.analysis.evidence import EvidenceContext
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import Calculation, DrcEntry, ErcEntry, LayoutFact, WiringFinding
 

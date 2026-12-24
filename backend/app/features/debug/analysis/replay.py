@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from app.features.debug import diagram, record
+from app.features.debug.analysis import diagram, record
 from app.features.debug.schemas import Analysis, CheckedAnalysis, CheckedClaim, Claim
 
 

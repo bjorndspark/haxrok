@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from app.features.debug.evidence import EvidenceContext, check, check_claim
+from app.features.debug.analysis.evidence import EvidenceContext, check, check_claim
 from app.features.debug.kicad.board import Board, Pad, Track, Via
 from app.features.debug.kicad.design import (
     Design,

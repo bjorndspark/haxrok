@@ -4,7 +4,7 @@ hand-built designs; pure functions, no model."""
 
 import pytest
 
-from app.features.debug import prompt
+from app.features.debug.analysis import prompt
 from app.features.debug.circuit import power
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (

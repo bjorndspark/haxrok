@@ -5,7 +5,7 @@ Hand-built findings; pure functions."""
 import json
 from datetime import UTC, datetime
 
-from app.features.debug import review_file
+from app.features.debug.analysis import review_file
 from app.features.debug.kicad.project import Project
 from app.features.debug.schemas import (
     CheckedAnalysis,

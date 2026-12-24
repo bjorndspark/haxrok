@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from app.core.clock import get_clock
 from app.core.errors import AppError, BadRequestError
 from app.core.logging import get_logger
-from app.features.debug import context, diagram, keys, prompt, record, review_file
+from app.features.debug.analysis import context, diagram, keys, prompt, record, review_file
 from app.features.debug.checks import layout, mcu
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup

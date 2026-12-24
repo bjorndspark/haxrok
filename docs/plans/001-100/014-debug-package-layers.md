@@ -156,7 +156,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | done |
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | done |
 | 8 | `checks/` holds the checks | done |
-| 9 | `analysis/` holds the model's input and its checked answer | proposed |
+| 9 | `analysis/` holds the model's input and its checked answer | done |
 | 10 | `test_debug_service.py` is split along the modules it tests | proposed |
 | 11 | A test fails on an import the layer order doesn't allow | proposed |
 | 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
@@ -492,7 +492,7 @@ Bugs found: The rest: the new import in `evidence.py` was out of order;
 `ruff check` failed, and the import was moved. Round 1 (claude, Opus 5.6,
 started from the session): no findings.
 
-## 9. `analysis/` holds the model's input and its checked answer
+## 9. `analysis/` holds the model's input and its checked answer: done
 
 - `context.py`, `prompt.py`, `evidence.py`, `diagram.py`, `keys.py`,
   `record.py`, `replay.py` and `review_file.py` move with their tests. What is
@@ -500,6 +500,30 @@ started from the session): no findings.
 
 **Check:** as step 2, and the debug folder's root holds only `__init__.py`,
 `service.py` and `router.py`.
+
+Decided (2026-12-24), default taken in loop: the old paths
+`features/debug/record.py` (a comment in `backend/app/core/config.py`, and
+`DECISIONS.md`), `features/debug/evidence.py` and
+`features/debug/review_file.py` (`DECISIONS.md`) and
+`features/debug/prompt.py` (`evals/README.md`) are unchanged. Step 12 updates
+them with the old file names.
+Decided (2026-12-24), default taken in loop: the docstring of
+`backend/scripts/replay.py` gives the new import path of `replay.py`, because
+it is a module docstring.
+
+**Checks:** `check.sh` gave the 98 differences of step 8 before the move and 99
+after the move. The new difference is an import path inside
+`test_a_reference_cite_must_name_a_known_id`. The five scripts loaded.
+`make lint` and `make test` passed (566 backend, 68 frontend), each sub-target
+run on its own. The debug folder's root holds only `__init__.py`, `service.py`
+and `router.py`. The largest moved module is `prompt.py` (674 lines).
+Copies: a search for a name defined twice in `analysis/` found `build` only,
+there before the move. Names: a search for imports of the eight old module
+paths in `backend/` and `evals/` found no match; outside `analysis/`, only
+`service.py:37` and `router.py:20` in the app import `analysis/`.
+Bugs found: The rest: the new imports were out of order in four places;
+`ruff check --fix` sorted them. Round 1 (claude, `/code-review medium` started
+from the session, on the session's model, Opus 5.6): no findings.
 
 ## 10. `test_debug_service.py` is split along the modules it tests
 

@@ -2,7 +2,7 @@
 
 Run via `make replay run=<id>` (inside the backend container). Reads
 ``<DEBUG_RUN_DIR>/<id>.jsonl``, checks its structured answer again with
-today's ``evidence`` and ``diagram`` (``app.features.debug.replay``) and
+today's ``evidence`` and ``diagram`` (``app.features.debug.analysis.replay``) and
 prints each claim whose label or downgrade reason changed against the
 result the run sent, and the problems and diagrams that changed. No model
 call. Exits 2 when the record can't be replayed (a run that failed or
@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import settings  # noqa: E402
-from app.features.debug import record, replay  # noqa: E402
+from app.features.debug.analysis import record, replay  # noqa: E402
 
 
 def report(run_id: str, r: replay.Replay) -> str:

@@ -49,7 +49,7 @@ sys.path.insert(0, "/app")
 from app.core.ai.chat import complete_text  # noqa: E402
 from app.core.ai.structured import complete_structured  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug import context, evidence, prompt  # noqa: E402
+from app.features.debug.analysis import context, evidence, prompt  # noqa: E402
 from app.features.debug.circuit import pins, reference  # noqa: E402
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup  # noqa: E402
 from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402

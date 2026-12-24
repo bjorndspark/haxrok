@@ -16,7 +16,8 @@ from app.core.ai.structured import complete_structured
 from app.core.config import settings
 from app.core.errors import BadRequestError
 from app.core.responses import SuccessResponse, ok
-from app.features.debug import record, service
+from app.features.debug import service
+from app.features.debug.analysis import record
 from app.features.debug.circuit import power
 from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher
 from app.features.debug.datasheets.facts import FactReader, RedisFactsCache

@@ -16,17 +16,18 @@ import pytest
 from app.core.clock import FakeClock, SystemClock, set_clock
 from app.core.config import settings
 from app.core.errors import BadRequestError, UpstreamError
-from app.features.debug import diagram, evidence, prompt, record, replay, router, service
+from app.features.debug import router, service
+from app.features.debug.analysis import diagram, evidence, prompt, record, replay
+from app.features.debug.analysis.evidence import EvidenceContext
+from app.features.debug.analysis.prompt import number_symptoms
 from app.features.debug.circuit import pins
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.datasheets import regulator
 from app.features.debug.datasheets.facts import DatasheetReading, FactReader
 from app.features.debug.datasheets.pdf import Page
-from app.features.debug.evidence import EvidenceContext
 from app.features.debug.kicad.cli import KicadOutput
 from app.features.debug.kicad.design import Design, Label, Node, Part, parse_labels, parse_netlist
 from app.features.debug.kicad.project import Project, load_project, missing_sheets, normalize_paths
-from app.features.debug.prompt import number_symptoms
 from app.features.debug.schemas import (
     Analysis,
     AppPart,
@@ -2206,7 +2207,7 @@ def test_a_swapped_feedback_divider_is_flagged():
 
 
 def test_a_reference_cite_must_name_a_known_id():
-    from app.features.debug.evidence import check_claim
+    from app.features.debug.analysis.evidence import check_claim
 
     ctx = EvidenceContext(
         design=_buck("100k", "22k1"),

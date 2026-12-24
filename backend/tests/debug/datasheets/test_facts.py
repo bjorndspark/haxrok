@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from app.core.errors import UpstreamError
-from app.features.debug import prompt
+from app.features.debug.analysis import prompt
+from app.features.debug.analysis.evidence import EvidenceContext, check_claim
 from app.features.debug.circuit import pins
 from app.features.debug.datasheets import facts, pdf
 from app.features.debug.datasheets.facts import FactReader
 from app.features.debug.datasheets.prompt import DATASHEET_FACTS
-from app.features.debug.evidence import EvidenceContext, check_claim
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     AppPart,
