@@ -4,7 +4,8 @@ value field disagrees with their part number. Pure functions; no model."""
 
 import pytest
 
-from app.features.debug import application, prompt
+from app.features.debug import prompt
+from app.features.debug.checks import application
 from app.features.debug.evidence import EvidenceContext, check_claim
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import AppPart, AppPartKind, Cite, Claim

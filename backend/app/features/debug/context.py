@@ -16,13 +16,13 @@ event are read off the context by the functions below it.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.features.debug import (
+from app.features.debug import prompt
+from app.features.debug.checks import (
     application,
     budget,
     esd,
     layout,
     mcu,
-    prompt,
     ratings,
     sequencing,
     voltage,

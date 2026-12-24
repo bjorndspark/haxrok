@@ -32,9 +32,9 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from app.features.debug.checks.layout import copper_path
 from app.features.debug.kicad.board import Board, Pad
 from app.features.debug.kicad.design import PIN_MENTION, Design, normalize_pin
-from app.features.debug.layout import copper_path
 from app.features.debug.schemas import (
     EVIDENCE_CITE_KINDS,
     Analysis,

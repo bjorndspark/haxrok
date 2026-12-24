@@ -155,7 +155,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 5 | `datasheets/` holds the datasheets and their facts | done |
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | done |
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | done |
-| 8 | `checks/` holds the checks | proposed |
+| 8 | `checks/` holds the checks | done |
 | 9 | `analysis/` holds the model's input and its checked answer | proposed |
 | 10 | `test_debug_service.py` is split along the modules it tests | proposed |
 | 11 | A test fails on an import the layer order doesn't allow | proposed |
@@ -463,12 +463,34 @@ removed. Docs: the docstring of `mux.py` gave `mux.py` the wrapping that
 `cut.py` does; fixed. Round 1 (claude, Opus 5.6, started from the session): no
 findings.
 
-## 8. `checks/` holds the checks
+## 8. `checks/` holds the checks: done
 
 - `application.py`, `budget.py`, `esd.py`, `layout.py`, `mcu.py`,
   `ratings.py`, `sequencing.py` and `voltage.py` move with their tests.
 
 **Check:** as step 2.
+
+Decided (2026-12-24), default taken in loop: `context.py` and `service.py`
+import the check modules from `checks/`, and `evidence.py` imports
+`copper_path` from `checks/layout.py`. The three files stay at the root until
+step 9.
+Decided (2026-12-24), default taken in loop: comments and docstrings that name
+a check module (`layout.py`, ``mcu.check``) are unchanged, because the module
+names are unchanged.
+
+**Checks:** `check.sh` gave the 98 differences of step 7 before the move and
+the same 98 after the move: no function or test of the moved modules changed.
+The five scripts loaded. `make lint` and `make test` passed (566 backend, 68
+frontend), each sub-target run on its own. The largest moved module is
+`layout.py` (530 lines).
+Copies: a search for a name defined twice in `checks/` found `check`, `_calc`,
+`_one` and `_EPS`, all there before the move. Names: a search for imports of
+the eight old module paths in `backend/` and `evals/` found no match;
+`checks/` imports only `schemas`, `kicad`, `circuit` and `datasheets`, as the
+layer table says.
+Bugs found: The rest: the new import in `evidence.py` was out of order;
+`ruff check` failed, and the import was moved. Round 1 (claude, Opus 5.6,
+started from the session): no findings.
 
 ## 9. `analysis/` holds the model's input and its checked answer
 

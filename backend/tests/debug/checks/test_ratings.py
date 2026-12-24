@@ -1,7 +1,7 @@
 """Each capacitor's voltage and resistor's power against its rating
 (``ratings.check``). Hand-built designs and power trees; pure functions."""
 
-from app.features.debug import ratings
+from app.features.debug.checks import ratings
 from app.features.debug.kicad.design import Design, Node, Part, parse_netlist
 from app.features.debug.schemas import Calculation, PowerRail, PowerTree
 

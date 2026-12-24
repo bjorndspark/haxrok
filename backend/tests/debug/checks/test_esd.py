@@ -5,7 +5,7 @@ The board: J1, a USB-C receptacle whose D+/D- go to U1 (a microcontroller)
 on pins 47/46; +3V3 is the one rail. Tests add parts on those nets.
 """
 
-from app.features.debug import esd
+from app.features.debug.checks import esd
 from app.features.debug.datasheets.facts import Fact
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import PowerRail, PowerTree

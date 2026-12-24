@@ -6,7 +6,7 @@ needs VDDA up first (as the STM32F030 does); U2 makes +3V3 and U3 makes
 the rail on VDDA, both from +BATT unless a test says otherwise.
 """
 
-from app.features.debug import sequencing
+from app.features.debug.checks import sequencing
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     PowerPart,
