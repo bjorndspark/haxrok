@@ -6,8 +6,8 @@ on pins 47/46; +3V3 is the one rail. Tests add parts on those nets.
 """
 
 from app.features.debug import esd
-from app.features.debug.design import Design, Node, Part
 from app.features.debug.facts import Fact
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import PowerRail, PowerTree
 
 _LIBS = {

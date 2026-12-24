@@ -3,7 +3,7 @@ come up from which sources, which parts their enables hold off, and where a
 rail that's down is fed backwards. Hand-built designs; pure functions."""
 
 from app.features.debug import power
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import OperatingState, PowerTree
 
 

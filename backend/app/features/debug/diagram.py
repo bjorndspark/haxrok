@@ -12,8 +12,8 @@ names.
 
 from collections import Counter
 
-from app.features.debug.design import Design, is_ic, is_inductor, normalize_pin
 from app.features.debug.evidence import EvidenceContext, check, mentioned_pins
+from app.features.debug.kicad.design import Design, is_ic, is_inductor, normalize_pin
 from app.features.debug.schemas import (
     Analysis,
     Calculation,

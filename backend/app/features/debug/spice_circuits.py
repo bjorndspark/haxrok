@@ -82,8 +82,8 @@ from app.features.debug.calc import (
     parse_farads,
     parse_ohms,
 )
-from app.features.debug.design import Design, is_inductor
 from app.features.debug.facts import DatasheetReading
+from app.features.debug.kicad.design import Design, is_inductor
 from app.features.debug.schemas import (
     LimitFact,
     PowerPart,

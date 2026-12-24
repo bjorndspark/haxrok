@@ -2,7 +2,7 @@
 the rules come from (``mcu.rules``). Hand-built designs; pure functions."""
 
 from app.features.debug import mcu
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.pins import StrapTiming
 from app.features.debug.schemas import (
     BootLevel,

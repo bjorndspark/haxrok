@@ -38,7 +38,7 @@ from app.features.debug.calc import (
     i2c_line,
     rc_line,
 )
-from app.features.debug.design import Design
+from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import (
     Calculation,
     SimCircuit,

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from app.features.debug import states
 from app.features.debug.calc import is_ground, named_voltage
-from app.features.debug.design import Design, is_inductor, short_net_name
+from app.features.debug.kicad.design import Design, is_inductor, short_net_name
 from app.features.debug.schemas import (
     Calculation,
     LimitFact,

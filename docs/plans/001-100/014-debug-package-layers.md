@@ -147,7 +147,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | Step | What | |
 |---|---|---|
 | 1 | The snapshot has a baseline, and `schemas/` is a package | done |
-| 2 | `kicad/` holds the KiCad import | proposed |
+| 2 | `kicad/` holds the KiCad import | done |
 | 3 | `circuit/` holds what the netlist says | proposed |
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | proposed |
 | 5 | `datasheets/` holds the datasheets and their facts | proposed |
@@ -202,7 +202,7 @@ a `schemas/` submodule from outside `schemas/`.
 Bugs found: Docs: the docstrings of `vocabulary.py` and `requests.py` left
 out `_Strict` and `AskAnswer`. Round 1 (claude, Opus 5.6): no findings.
 
-## 2. `kicad/` holds the KiCad import
+## 2. `kicad/` holds the KiCad import: done
 
 - `project.py`, `design.py` and `board.py` move; `kicad.py` becomes `cli.py`.
 - `test_debug_board.py` moves, and the parser tests in `test_debug.py` go to
@@ -210,6 +210,26 @@ out `_Strict` and `AskAnswer`. Round 1 (claude, Opus 5.6): no findings.
 
 **Check:** the snapshot shows no difference; the five scripts load; `make
 lint` and `make test` pass.
+
+Decided (2026-12-24), default taken in loop: `test_debug.py` keeps its name
+until step 9, and its docstring no longer names the KiCad parsers.
+Decided (2026-12-24), default taken in loop: the comment on `BOARD_SUFFIX` in
+`kicad/project.py` and `DECISIONS.md` ("The PCB is opt-in") still name
+`kicad.py`. Step 12 updates the old file names; comments are in the snapshot.
+
+**Checks:** `check.sh` gave 0 differences before the move. After the move
+`check.sh` gave 2 differences, both the path to `golden/`
+(`.parents[2]` for `.parent`) in `test_board.py` and `test_design.py`, which
+the rules for steps 1 to 10 allow; the 2 differences stay in every later
+comparison. The five scripts loaded. `make lint` and `make test` passed (566
+backend, 68 frontend), each sub-target run on its own.
+Copies: a search for a name defined twice in `kicad/` found no match. Names:
+a search for imports of the four old module paths in `backend/` and `evals/`
+found no match; `kicad.py` is left at `kicad/project.py:17` and
+`DECISIONS.md:784` (above).
+Bugs found: The rest: the moved imports in `evals/app_prompts.py` were out of
+order, which `make lint` doesn't cover; sorted by hand. Round 1 (claude,
+Opus 5.6, started from the session): no findings.
 
 ## 3. `circuit/` holds what the netlist says
 

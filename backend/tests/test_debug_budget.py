@@ -5,7 +5,7 @@ designs through ``power.build``; pure functions, no model."""
 from collections.abc import Sequence
 
 from app.features.debug import budget, power
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import Calculation, LimitFact, PowerRail, PowerTree
 
 

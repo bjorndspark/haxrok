@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from app.features.debug.calc import is_ground, named_voltage
-from app.features.debug.design import Design, Node, is_ic, short_net_name
+from app.features.debug.kicad.design import Design, Node, is_ic, short_net_name
 from app.features.debug.roles import name_role
 from app.features.debug.schemas import BackPower, OperatingState, PowerPart, PowerTree
 

@@ -6,8 +6,8 @@ import pytest
 
 from app.features.debug import application, prompt
 from app.features.debug.application import parse_henries
-from app.features.debug.design import Design, Node, Part
 from app.features.debug.evidence import EvidenceContext, check_claim
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import AppPart, AppPartKind, Cite, Claim
 
 

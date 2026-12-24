@@ -18,12 +18,12 @@ from app.core.config import settings
 from app.core.errors import BadRequestError, UpstreamError
 from app.features.debug import diagram, evidence, pins, prompt, record, replay, router, service
 from app.features.debug.calc import lookup as calc_lookup
-from app.features.debug.design import Design, Label, Node, Part, parse_labels, parse_netlist
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading, FactReader
-from app.features.debug.kicad import KicadOutput
+from app.features.debug.kicad.cli import KicadOutput
+from app.features.debug.kicad.design import Design, Label, Node, Part, parse_labels, parse_netlist
+from app.features.debug.kicad.project import Project, load_project, missing_sheets, normalize_paths
 from app.features.debug.pdf import Page
-from app.features.debug.project import Project, load_project, missing_sheets, normalize_paths
 from app.features.debug.prompt import number_symptoms
 from app.features.debug.schemas import (
     Analysis,

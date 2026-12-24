@@ -28,7 +28,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from app.features.debug.design import Design
+from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import (
     Calculation,
     LimitFact,

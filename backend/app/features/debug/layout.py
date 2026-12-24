@@ -29,8 +29,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.features.debug import calc
-from app.features.debug.board import Board, Fill, Pad, Point
-from app.features.debug.design import Design, is_ic, is_inductor, short_net_name
+from app.features.debug.kicad.board import Board, Fill, Pad, Point
+from app.features.debug.kicad.design import Design, is_ic, is_inductor, short_net_name
 from app.features.debug.power import is_supply_pin, is_switch_pin
 from app.features.debug.schemas import DrcEntry, LayoutFact, PowerTree
 

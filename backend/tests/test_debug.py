@@ -1,4 +1,4 @@
-"""Debug feature tests: the KiCad parsers and the evidence checker.
+"""Debug feature tests: the evidence checker.
 
 The checker runs against a small synthetic buck-boost design with its L2
 switch node shorted onto the +3V3 output rail, the classic wiring fault the
@@ -7,24 +7,17 @@ checker's rules are written for.
 
 import dataclasses
 import json
-import pathlib
 
 import pytest
 
-from app.features.debug.board import Board, Pad, Track, Via
-from app.features.debug.design import (
+from app.features.debug.evidence import EvidenceContext, check, check_claim
+from app.features.debug.kicad.board import Board, Pad, Track, Via
+from app.features.debug.kicad.design import (
     Design,
     Node,
     Part,
-    compact,
-    format_erc,
     normalize_pin,
-    parse_drc,
-    parse_erc,
-    parse_netlist,
 )
-from app.features.debug.evidence import EvidenceContext, check, check_claim
-from app.features.debug.kicad import skip_reason
 from app.features.debug.schemas import (
     Analysis,
     BoardRework,
@@ -556,132 +549,3 @@ def test_model_output_schema_is_strict_mode_compatible():
         assert obj.get("additionalProperties") is False, obj.get("title")
         assert set(obj.get("required", [])) == set(obj["properties"]), obj.get("title")
     assert '"default"' not in json.dumps(schema)
-
-
-# --- KiCad parsers ----------------------------------------------------------------------
-
-NETLIST = """(export (version "E")
-  (components
-    (comp (ref "U2")
-      (value "TPS63070")
-      (footprint "Package_DFN_QFN:Texas_VQFN-15")
-      (libsource (lib "Regulator_Switching") (part "TPS63070") (description "")))
-    (comp (ref "L1")
-      (value "1u5")
-      (footprint "Inductor_SMD:L_1210")
-      (libsource (lib "Device") (part "L_Small") (description ""))))
-  (nets
-    (net (code "1") (name "+3V3")
-      (node (ref "L1") (pin "2") (pintype "passive"))
-      (node (ref "U2") (pin "9") (pinfunction "L2") (pintype "passive")))
-    (net (code "2") (name "/Power Management/SW1")
-      (node (ref "L1") (pin "1") (pintype "passive"))
-      (node (ref "U2") (pin "11") (pinfunction "L1") (pintype "passive")))))
-"""
-
-
-def test_parse_netlist_reads_parts_and_nets():
-    design = parse_netlist(NETLIST)
-    assert design.parts["U2"].footprint == "Package_DFN_QFN:Texas_VQFN-15"
-    assert design.net_of("U2.9") == "+3V3"
-    assert design.resolve_net("SW1") == "/Power Management/SW1"
-    assert design.nets["+3V3"][1].function == "L2"
-
-
-def test_compact_includes_footprints_and_pin_functions():
-    text = compact(parse_netlist(NETLIST))
-    assert "U2  TPS63070  (Regulator_Switching:TPS63070)  [Package_DFN_QFN:Texas_VQFN-15]" in text
-    assert "+3V3: L1.2 U2.9(L2)" in text
-
-
-@pytest.mark.parametrize("bad", ["", "(kicad_sch (version 1))", "(export (nets)"])
-def test_parse_netlist_rejects_non_netlists(bad):
-    with pytest.raises(ValueError):
-        parse_netlist(bad)
-
-
-def _violation(type_: str, desc: str) -> dict:
-    return {
-        "type": type_,
-        "severity": "warning",
-        "description": desc,
-        "items": [{"description": "Label 'SW2'", "pos": {"x": 1, "y": 2}, "uuid": "u"}],
-    }
-
-
-def test_parse_erc_drops_library_noise_and_numbers_the_rest():
-    report = {
-        "sheets": [
-            {"path": "/", "violations": [_violation("lib_symbol_issues", "Symbol 'GND' modified")]},
-            {
-                "path": "/Power Management/",
-                "violations": [
-                    _violation("multiple_net_names", "Both +3V3 and SW2 are attached"),
-                    _violation("pin_not_driven", "Input pin not driven"),
-                ],
-            },
-        ]
-    }
-    entries = parse_erc(json.dumps(report))
-    assert [(e.id, e.rule) for e in entries] == [
-        ("erc-1", "multiple_net_names"),
-        ("erc-2", "pin_not_driven"),
-    ]
-    assert entries[0].items == ["Label 'SW2'"]
-    assert "erc-1 [multiple_net_names]" in format_erc(entries)
-
-
-def test_parse_drc_keeps_parity_unconnected_and_electrical_findings():
-    # Recorded: kicad-cli 9.0.2 `pcb drc --schematic-parity --severity-all` on
-    # KiCad's ecc83-pp demo board with footprint R1 deleted.
-    report = (pathlib.Path(__file__).parent / "golden" / "drc_kicad9.json").read_text()
-    entries = parse_drc(report)
-    # Dropped: 13 lib_footprint_issues, 2 silk_edge_clearance, and 5
-    # footprint_symbol_mismatch that differ only in the library nickname.
-    assert [(e.id, e.rule) for e in entries] == [
-        ("drc-1", "missing_footprint"),
-        ("drc-2", "track_dangling"),
-    ]
-    assert entries[0].message == "Missing footprint R1 (1.5K)"
-    assert entries[1].items == ["Track [Net-(U1A-K)] on bottom_cu, length 0.8890 mm"]
-
-
-def test_parse_drc_keeps_a_footprint_mismatch_that_names_another_footprint():
-    def mismatch(board: str, symbol: str) -> dict[str, object]:
-        return {
-            "type": "footprint_symbol_mismatch",
-            "severity": "warning",
-            "description": f"{board} doesn't match footprint given by symbol ({symbol}).",
-            "items": [{"description": "Footprint U1"}],
-        }
-
-    report = {
-        "schematic_parity": [
-            mismatch("Package_TO_SOT_SMD:SOT-23", "Package_TO_SOT_SMD:SOT-23-5"),
-            mismatch("Lib:SOT-23-5", "Package_TO_SOT_SMD:SOT-23-5"),
-        ],
-        "unconnected_items": [],
-        "violations": [_violation("shorting_items", "Items shorting two nets")],
-    }
-    entries = parse_drc(json.dumps(report))
-    assert [(e.id, e.rule) for e in entries] == [
-        ("drc-1", "footprint_symbol_mismatch"),
-        ("drc-2", "shorting_items"),
-    ]
-    assert "SOT-23 doesn't match" in entries[0].message
-
-
-def test_a_board_kicad_cant_load_names_the_kicad_that_saved_it():
-    board = (
-        b'(kicad_pcb\n\t(version 20260206)\n\t(generator "pcbnew")\n\t(generator_version "10.0")'
-    )
-    error = "kicad-cli couldn't read the board. If it was saved by a newer KiCad ..."
-    assert skip_reason(board, error).startswith("The board was saved by KiCad 10.0, which")
-    timeout = "kicad-cli took longer than 60 s on this project."
-    assert (
-        skip_reason(board, timeout) == f"DRC was skipped and the run is schematic-only: {timeout}"
-    )
-
-
-def test_format_erc_says_when_clean():
-    assert format_erc([]) == "(no ERC violations)\n"

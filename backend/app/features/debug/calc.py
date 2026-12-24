@@ -50,7 +50,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.features.debug.design import Design, Node
+from app.features.debug.kicad.design import Design, Node
 from app.features.debug.schemas import Calculation
 
 # --- value parsing --------------------------------------------------------------

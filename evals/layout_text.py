@@ -22,8 +22,8 @@ import sys
 from app_prompts import parse_compact  # same directory: /evals
 
 from app.features.debug import calc, layout, power
-from app.features.debug.board import parse
-from app.features.debug.design import parse_drc
+from app.features.debug.kicad.board import parse
+from app.features.debug.kicad.design import parse_drc
 
 CASES = pathlib.Path(__file__).resolve().parent / "cases"
 

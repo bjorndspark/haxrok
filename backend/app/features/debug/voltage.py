@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.features.debug.calc import is_ground
-from app.features.debug.design import Design
+from app.features.debug.kicad.design import Design
 from app.features.debug.pins import pin_order
 from app.features.debug.power import to_volts, volts
 from app.features.debug.schemas import Calculation, LimitFact, LimitKind, PowerRail, PowerTree

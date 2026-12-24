@@ -33,10 +33,10 @@ from app.features.debug import (
     spice_circuits,
     voltage,
 )
-from app.features.debug.board import Board
-from app.features.debug.design import Design, Label, compact, format_erc
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading
+from app.features.debug.kicad.board import Board
+from app.features.debug.kicad.design import Design, Label, compact, format_erc
 from app.features.debug.schemas import (
     Calculation,
     DatasheetFactsEvent,

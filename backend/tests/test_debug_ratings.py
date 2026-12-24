@@ -2,7 +2,7 @@
 (``ratings.check``). Hand-built designs and power trees; pure functions."""
 
 from app.features.debug import ratings
-from app.features.debug.design import Design, Node, Part, parse_netlist
+from app.features.debug.kicad.design import Design, Node, Part, parse_netlist
 from app.features.debug.schemas import Calculation, PowerRail, PowerTree
 
 

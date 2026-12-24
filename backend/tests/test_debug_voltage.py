@@ -2,7 +2,7 @@
 (``voltage.check``). Hand-built designs and power trees; pure functions."""
 
 from app.features.debug import voltage
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import LimitFact, LimitKind, PowerRail, PowerTree
 
 

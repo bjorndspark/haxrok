@@ -59,10 +59,10 @@ from app.features.debug import (  # noqa: E402
     spice_circuits,
     spice_convert,
 )
-from app.features.debug.board import parse as parse_board  # noqa: E402
 from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
-from app.features.debug.design import Design, Node, Part  # noqa: E402
 from app.features.debug.facts import DatasheetReading, FactReader, RedisFactsCache  # noqa: E402
+from app.features.debug.kicad.board import parse as parse_board  # noqa: E402
+from app.features.debug.kicad.design import Design, Node, Part  # noqa: E402
 from app.features.debug.schemas import (  # noqa: E402
     Analysis,
     Claim,

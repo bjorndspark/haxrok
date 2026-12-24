@@ -5,9 +5,9 @@ import pathlib
 
 import pytest
 
-from app.features.debug.board import parse
+from app.features.debug.kicad.board import parse
 
-GOLDEN = pathlib.Path(__file__).parent / "golden"
+GOLDEN = pathlib.Path(__file__).parents[2] / "golden"
 
 
 @pytest.mark.parametrize("version", [9, 10])

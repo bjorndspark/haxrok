@@ -9,9 +9,9 @@ import pytest
 
 from app.core.errors import UpstreamError
 from app.features.debug import facts, pdf, pins, prompt
-from app.features.debug.design import Design, Node, Part
 from app.features.debug.evidence import EvidenceContext, check_claim
 from app.features.debug.facts import FactReader
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     AppPart,
     BootLevel,

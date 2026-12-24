@@ -25,8 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.features.debug import spice_convert  # noqa: E402
 from app.features.debug.datasheet import HttpFetcher  # noqa: E402
-from app.features.debug.design import Part  # noqa: E402
-from app.features.debug.project import MODEL_SUFFIXES  # noqa: E402
+from app.features.debug.kicad.design import Part  # noqa: E402
+from app.features.debug.kicad.project import MODEL_SUFFIXES  # noqa: E402
 from app.features.debug.schemas import DatasheetStatus, SpiceModelStatus  # noqa: E402
 from app.features.debug.spice import Ngspice  # noqa: E402
 from app.features.debug.spice_models import (  # noqa: E402

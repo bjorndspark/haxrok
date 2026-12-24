@@ -2,7 +2,7 @@
 root, and whether every sub-sheet the root needs is there.
 
 Pure functions over names and text. Writing the files out and running
-``kicad-cli`` is ``kicad.py``'s job.
+``kicad-cli`` is ``cli.py``'s job.
 """
 
 import re

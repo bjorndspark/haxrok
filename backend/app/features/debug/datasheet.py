@@ -35,7 +35,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.features.debug.design import Part
+from app.features.debug.kicad.design import Part
 from app.features.debug.schemas import DatasheetStatus
 
 logger = get_logger(__name__)

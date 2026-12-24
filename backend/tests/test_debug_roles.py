@@ -2,7 +2,7 @@
 ``pins.lookup`` where the board has no pin table or datasheet."""
 
 from app.features.debug import pins, roles
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import AppPart, PinRole
 
 

@@ -11,8 +11,8 @@ import pytest
 
 from app.features.debug import pins, roles
 from app.features.debug import spice_circuits as sc
-from app.features.debug.design import Design, Node, Part
 from app.features.debug.facts import DatasheetReading
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     LimitFact,
     PowerPart,

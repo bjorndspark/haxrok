@@ -51,10 +51,12 @@ from app.features.debug import (
     spice_circuits,
     spice_convert,
 )
-from app.features.debug.board import Board
-from app.features.debug.board import parse as parse_board
 from app.features.debug.datasheet import DatasheetFinder
-from app.features.debug.design import (
+from app.features.debug.facts import DatasheetReading, FactReader
+from app.features.debug.kicad.board import Board
+from app.features.debug.kicad.board import parse as parse_board
+from app.features.debug.kicad.cli import KicadRunner
+from app.features.debug.kicad.design import (
     Design,
     Label,
     parse_drc,
@@ -62,9 +64,7 @@ from app.features.debug.design import (
     parse_labels,
     parse_netlist,
 )
-from app.features.debug.facts import DatasheetReading, FactReader
-from app.features.debug.kicad import KicadRunner
-from app.features.debug.project import load_project
+from app.features.debug.kicad.project import load_project
 from app.features.debug.schemas import (
     Analysis,
     AskRequest,

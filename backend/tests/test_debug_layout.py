@@ -5,8 +5,8 @@ functions, no model."""
 import pytest
 
 from app.features.debug import layout
-from app.features.debug.board import Board, Fill, Pad, Track, Via, Zone
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.board import Board, Fill, Pad, Track, Via, Zone
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import DrcEntry, PowerRail, PowerTree, RailBudget
 
 F = frozenset({"F.Cu"})

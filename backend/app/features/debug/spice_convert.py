@@ -33,7 +33,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from app.features.debug.project import MODEL_SUFFIXES
+from app.features.debug.kicad.project import MODEL_SUFFIXES
 from app.features.debug.schemas import SpiceModelStatus
 from app.features.debug.spice import Log, SpiceLoader
 from app.features.debug.spice_models import model_names

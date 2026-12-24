@@ -34,7 +34,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from app.features.debug.project import REVIEW_SUFFIX, Project
+from app.features.debug.kicad.project import REVIEW_SUFFIX, Project
 from app.features.debug.schemas import (
     Calculation,
     CheckedAnalysis,

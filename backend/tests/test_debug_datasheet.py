@@ -18,7 +18,7 @@ from app.features.debug.datasheet import (
     Fetched,
     HttpFetcher,
 )
-from app.features.debug.design import Part, parse_netlist
+from app.features.debug.kicad.design import Part, parse_netlist
 
 PDF = b"%PDF-1.4 fake"
 

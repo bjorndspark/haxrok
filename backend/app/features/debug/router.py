@@ -19,7 +19,7 @@ from app.core.responses import SuccessResponse, ok
 from app.features.debug import power, record, service
 from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher
 from app.features.debug.facts import FactReader, RedisFactsCache
-from app.features.debug.kicad import KicadCli
+from app.features.debug.kicad.cli import KicadCli
 from app.features.debug.schemas import (
     Analysis,
     AskAnswer,

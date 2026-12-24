@@ -15,7 +15,7 @@ entry here was read in the named document, not recalled.
 
 from dataclasses import dataclass
 
-from app.features.debug.design import Design
+from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import ReferenceNote
 
 # --- notes -----------------------------------------------------------------------

@@ -53,7 +53,7 @@ from app.features.debug.calc import (
     parse_farads,
     parse_ohms,
 )
-from app.features.debug.design import Design, Node, is_ic
+from app.features.debug.kicad.design import Design, Node, is_ic
 from app.features.debug.pins import PIN_TABLE, PartPins, StrapTiming, pin_order
 from app.features.debug.schemas import (
     BootLevel,

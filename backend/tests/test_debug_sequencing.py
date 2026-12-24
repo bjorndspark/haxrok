@@ -7,7 +7,7 @@ the rail on VDDA, both from +BATT unless a test says otherwise.
 """
 
 from app.features.debug import sequencing
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     PowerPart,
     PowerPartKind,

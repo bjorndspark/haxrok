@@ -16,7 +16,7 @@ from typing import Protocol
 from app.core.config import settings
 from app.core.errors import AppError, BadRequestError
 from app.core.logging import get_logger
-from app.features.debug.project import Project
+from app.features.debug.kicad.project import Project
 
 logger = get_logger(__name__)
 

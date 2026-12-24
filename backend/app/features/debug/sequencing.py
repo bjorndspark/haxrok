@@ -31,7 +31,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.features.debug.calc import is_ground
-from app.features.debug.design import Design, is_ic
+from app.features.debug.kicad.design import Design, is_ic
 from app.features.debug.schemas import Calculation, PowerPart, PowerTree, SequencingFact
 from app.features.debug.states import enable_pins, resistors_on
 

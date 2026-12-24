@@ -5,7 +5,7 @@ hand-built designs; pure functions, no model."""
 import pytest
 
 from app.features.debug import power, prompt
-from app.features.debug.design import Design, Node, Part
+from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import (
     Calculation,
     CheckedAnalysis,

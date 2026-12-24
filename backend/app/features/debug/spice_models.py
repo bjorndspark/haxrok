@@ -40,8 +40,8 @@ from urllib.parse import urljoin, urlsplit
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.features.debug.datasheet import Fetched, Fetcher, lcsc_record, part_key
-from app.features.debug.design import Part
-from app.features.debug.project import MODEL_SUFFIXES
+from app.features.debug.kicad.design import Part
+from app.features.debug.kicad.project import MODEL_SUFFIXES
 from app.features.debug.schemas import DatasheetStatus, SpiceModelStatus
 
 logger = get_logger(__name__)

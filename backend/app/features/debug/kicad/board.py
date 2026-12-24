@@ -12,7 +12,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from app.features.debug.design import _children, _field, _parse_sexpr
+from app.features.debug.kicad.design import _children, _field, _parse_sexpr
 
 DEFAULT_COPPER_MM = 0.035  # 1 oz, when the stackup doesn't say
 _INNER = re.compile(r"^In(\d+)\.Cu$")

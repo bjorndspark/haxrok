@@ -28,8 +28,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.features.debug.calc import is_ground
-from app.features.debug.design import Design, is_ic, short_net_name
 from app.features.debug.facts import Fact
+from app.features.debug.kicad.design import Design, is_ic, short_net_name
 from app.features.debug.schemas import Calculation, PowerTree
 
 _CONNECTOR_HEADS = {"J", "P", "CN", "CON", "USB"}

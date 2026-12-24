@@ -29,7 +29,7 @@ import json
 from collections.abc import Callable, Iterable, Sequence
 
 from app.features.debug.calc import is_ground
-from app.features.debug.design import Design, Node, normalize_pin
+from app.features.debug.kicad.design import Design, Node, normalize_pin
 from app.features.debug.schemas import (
     Calculation,
     CheckedAnalysis,
