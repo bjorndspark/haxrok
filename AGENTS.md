@@ -200,4 +200,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-None.
+1. `docs/plans/001-100/015-review-from-an-agent.md`: step 1.
