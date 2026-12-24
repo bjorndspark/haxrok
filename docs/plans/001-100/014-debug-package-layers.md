@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-24 | proposed | — | `AGENTS.md` ("Structure", "Rules"), `DECISIONS.md` ("Conventions over enforcement"), `013-pcb-checks.md` (the last plan to add modules here) |
+| 2026-12-24 | 2026-12-24 | in progress | — | `AGENTS.md` ("Structure", "Rules"), `DECISIONS.md` ("Conventions over enforcement"), `013-pcb-checks.md` (the last plan to add modules here) |
 
 `backend/app/features/debug/` holds 38 Python files side by side. Three of
 them are over 1,000 lines, and nothing in the folder shows which module may
@@ -146,7 +146,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 
 | Step | What | |
 |---|---|---|
-| 1 | The snapshot has a baseline, and `schemas/` is a package | proposed |
+| 1 | The snapshot has a baseline, and `schemas/` is a package | done |
 | 2 | `kicad/` holds the KiCad import | proposed |
 | 3 | `circuit/` holds what the netlist says | proposed |
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | proposed |
@@ -159,7 +159,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 11 | A test fails on an import the layer order doesn't allow | proposed |
 | 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
 
-## 1. The snapshot has a baseline, and `schemas/` is a package
+## 1. The snapshot has a baseline, and `schemas/` is a package: done
 
 - The uncommitted change to `mcu.py` and `test_debug_mcu.py` is committed
   first, so that the baseline includes it.
@@ -171,6 +171,36 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 **Check:** `snapshot.py` compared with `baseline.json` shows no difference,
 before and after the move; a word changed by hand in one function shows up.
 The five scripts load. `make lint` and `make test` pass.
+
+Decided (2026-12-24), default taken in loop: `data/plan-014/check.sh` runs
+`snapshot.py compare` and loads the five scripts, so steps 2 to 10 run one
+command for both. `snapshot.py write` refuses to replace `baseline.json`.
+Decided (2026-12-24), default taken in loop: the snapshot also keeps a name's
+decorators, the comment lines right above the name and the docstring string
+under a constant, so a comment lost in a move shows up.
+Decided (2026-12-24), default taken in loop: the comment on the order of the
+SSE events is the docstring of `schemas/events.py`, and the docstring of
+`schemas.py` is the docstring of `schemas/__init__.py`. `_Strict` isn't
+re-exported, because only `schemas/` uses `_Strict`.
+Decided (2026-12-24), default taken in loop: the reviewer ran as
+`/code-review medium` started from the session, on Opus 5.6, because the
+subagent tool is denied here.
+Decided (2026-12-24), default taken in loop: `schemas.py` is still named in
+`frontend/src/features/debug/types.ts`, `docs/operations/onboarding.md` and
+`AGENTS.md`. Step 12 updates the old file names.
+
+**Checks:** `snapshot.py compare` gave 0 differences before the move and 0
+after the move, over 914 names in the debug package, 697 names in the tests
+and 566 collected tests. `return` changed by hand to `return not not` in
+`calc.is_ground` gave 1 difference and exit 1, and was reverted. The five
+scripts loaded. `make lint` and `make test` passed (566 backend, 68 frontend),
+each sub-target run on its own. The largest new module is `summary.py` (309
+lines). Copies: a search for a name defined twice in `schemas/` found no match.
+Names: a search for the new file names found `power.py` and `review_file.py`
+beside `schemas/` too, each the module that builds those models; no import of
+a `schemas/` submodule from outside `schemas/`.
+Bugs found: Docs: the docstrings of `vocabulary.py` and `requests.py` left
+out `_Strict` and `AskAnswer`. Round 1 (claude, Opus 5.6): no findings.
 
 ## 2. `kicad/` holds the KiCad import
 
