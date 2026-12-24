@@ -30,7 +30,8 @@ from typing import Protocol
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.features.debug.calc import I2cLine, RcLine, i2c_line, rc_line
+from app.features.debug.circuit.calculations.i2c import I2cLine, i2c_line
+from app.features.debug.circuit.calculations.rc import RcLine, rc_line
 from app.features.debug.circuit.values import format_farads, format_ohms
 from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import (

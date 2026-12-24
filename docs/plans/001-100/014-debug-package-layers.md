@@ -149,7 +149,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 1 | The snapshot has a baseline, and `schemas/` is a package | done |
 | 2 | `kicad/` holds the KiCad import | done |
 | 3 | `circuit/` holds what the netlist says | done |
-| 4 | `circuit/calculations/` has one module per group of calculation kinds | proposed |
+| 4 | `circuit/calculations/` has one module per group of calculation kinds | done |
 | 5 | `datasheets/` holds the datasheets and their facts | proposed |
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | proposed |
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | proposed |
@@ -268,7 +268,7 @@ Bugs found: `application.py` used `parse_henries` without importing it after
 the move; `make lint` and `make test` failed, and the import was added.
 Round 1 (claude, Opus 5.6, started from the session): no findings.
 
-## 4. `circuit/calculations/` has one module per group of calculation kinds
+## 4. `circuit/calculations/` has one module per group of calculation kinds: done
 
 - `nodes.py` holds the helpers and pin-name patterns several kinds share.
 - `lookup.py` holds `lookup` and `format_calculations`, and imports the rest.
@@ -279,6 +279,41 @@ Round 1 (claude, Opus 5.6, started from the session): no findings.
   `uart`.
 
 **Check:** as step 2, and `calc.py` is gone.
+
+Decided (2026-12-24), default taken in loop: callers import the function
+`lookup` as `calc_lookup`, the name `test_debug_service.py` already used,
+because `service.py` has a local variable named `lookup`. The tests that
+imported `calc` inside a function use the `calc_lookup` at the top of the file.
+Decided (2026-12-24), default taken in loop: `nodes.py` also takes `_supply`
+with `_CORE_PIN`, because the I²C and the over-voltage calculations both read
+the supply of an IC.
+Decided (2026-12-24), default taken in loop: each kind's paragraph in the
+docstring of `calc.py` is in the docstring of the module that calculates that
+kind, and the introduction is the docstring of `lookup.py`.
+Decided (2026-12-24), default taken in loop: the tests of the calculations stay
+in `test_debug_service.py` until step 10, which splits that file.
+Decided (2026-12-24), default taken in loop: `calc.py` and `calc.lookup` are
+still named in `DECISIONS.md`, `evals/README.md` and the docstrings of
+`ratings.py`, `budget.py`, `context.py`, `circuit/reference.py`,
+`circuit/power.py` and `schemas/summary.py`. Step 12 updates the old file
+names.
+
+**Checks:** `check.sh` gave the 8 differences of step 3 before the move. After
+the move `check.sh` gave 29 differences, all module paths: 3 functions
+(`_by_rail`, `build`, `prepare`) and 20 tests call `calc_lookup`,
+`format_calculations`, `RcLine` or `I2cLine` by the new path, and the other 6
+are from steps 2 and 3. No name that was in `calc.py` differs. The five scripts
+loaded. `make lint` and `make test` passed (566 backend, 68 frontend), each
+sub-target run on its own. The largest new module is `regulator.py` (208
+lines).
+Copies: a search for a name defined twice in `circuit/calculations/` found no
+match; the search for the moved helpers found `_head` in `circuit/power.py:617`,
+`circuit/states.py:373`, `mcu.py:423` and `spice_circuits.py:480` too, all there
+before the move. Names: a search for imports of `debug.calc` in `backend/` and
+`evals/` found no match; `lookup` is also the function of `circuit/pins.py:341`
+and `circuit/reference.py:152`, the same idea.
+Bugs found: none in the own review. Round 1 (claude, Opus 5.6, started from
+the session): no findings.
 
 ## 5. `datasheets/` holds the datasheets and their facts
 

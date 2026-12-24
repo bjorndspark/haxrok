@@ -35,7 +35,6 @@ from app.core.clock import get_clock
 from app.core.errors import AppError, BadRequestError
 from app.core.logging import get_logger
 from app.features.debug import (
-    calc,
     context,
     diagram,
     keys,
@@ -49,6 +48,8 @@ from app.features.debug import (
     spice_convert,
 )
 from app.features.debug.circuit import pins, power, reference
+from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
+from app.features.debug.circuit.calculations.rc import RcLine
 from app.features.debug.datasheet import DatasheetFinder
 from app.features.debug.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.board import Board
@@ -175,7 +176,7 @@ async def prepare(
     labels = parse_labels(project.files)
     lookup = pins.lookup(design, erc, labels)
     notes = reference.lookup(design)
-    calcs = calc.lookup(design)
+    calcs = calc_lookup(design)
     ic_parts = [design.parts[ic.ref] for ic in lookup.ics]
     sheets = await datasheets.find(ic_parts)
     models = await spice_models.find(ic_parts, sheets, project.files, project.root)
@@ -404,7 +405,7 @@ def _by_rail(
     now: list[spice.Job] = []
     fed: list[tuple[spice.Job, str]] = []
     for job in jobs:
-        rail = job.line.rail if isinstance(job.line, calc.RcLine) else None
+        rail = job.line.rail if isinstance(job.line, RcLine) else None
         ref = spice_circuits.regulator_of(prepared.design, rail) if rail else None
         if ref is None:
             now.append(job)

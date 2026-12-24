@@ -17,8 +17,8 @@ from app.core.clock import FakeClock, SystemClock, set_clock
 from app.core.config import settings
 from app.core.errors import BadRequestError, UpstreamError
 from app.features.debug import diagram, evidence, prompt, record, replay, router, service
-from app.features.debug.calc import lookup as calc_lookup
 from app.features.debug.circuit import pins
+from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.cli import KicadOutput
@@ -583,9 +583,9 @@ def _vbus_i2c() -> Design:
 
 
 async def _simulated(design: Design, fake: FakeSpice) -> tuple[list[Calculation], list]:
-    from app.features.debug import calc, spice
+    from app.features.debug import spice
 
-    calcs = calc.lookup(design)
+    calcs = calc_lookup(design)
     return calcs, [s async for s in spice.simulate(spice.plan(calcs, design), fake)]
 
 
@@ -704,10 +704,11 @@ def _ldo_reading(startup_us: float | None = 1000) -> DatasheetReading:
 async def _ramped(design: Design, reading: DatasheetReading, fake: FakeSpice):
     """``design``'s one RC delay, simulated as the stream does once the
     datasheets are read."""
-    from app.features.debug import calc, spice, spice_circuits
+    from app.features.debug import spice, spice_circuits
+    from app.features.debug.circuit.calculations.rc import RcLine
 
-    (job,) = spice.plan(calc.lookup(design), design)
-    assert isinstance(job.line, calc.RcLine) and job.line.rail == "+3V3"
+    (job,) = spice.plan(calc_lookup(design), design)
+    assert isinstance(job.line, RcLine) and job.line.rail == "+3V3"
     ref = spice_circuits.regulator_of(design, job.line.rail)
     assert ref == "U2"
     (sim,) = [
@@ -886,7 +887,7 @@ async def test_simulations_run_in_parallel_up_to_the_limit():
 
 
 def test_net_name_cannot_add_lines_to_the_deck():
-    from app.features.debug.calc import I2cLine
+    from app.features.debug.circuit.calculations.i2c import I2cLine
     from app.features.debug.spice import netlist
 
     # A crafted label could smuggle a .control block (and its `shell`
@@ -2194,15 +2195,14 @@ def _buck(top: str, bottom: str) -> Design:
 
 
 def test_a_swapped_feedback_divider_is_flagged():
-    from app.features.debug import calc
     from app.features.debug.circuit import reference
 
-    swapped = calc.lookup(_buck("22k1", "100k"))
+    swapped = calc_lookup(_buck("22k1", "100k"))
     assert len(swapped) == 1 and swapped[0].flagged
     assert swapped[0].value == pytest.approx(0.733, abs=0.01)
     assert reference.lookup(_buck("22k1", "100k"))[0].part == "SY8088"
 
-    right = calc.lookup(_buck("100k", "22k1"))
+    right = calc_lookup(_buck("100k", "22k1"))
     assert not right[0].flagged
     assert right[0].value == pytest.approx(3.31, abs=0.01)
 
@@ -2243,24 +2243,20 @@ def _design(parts: dict[str, tuple[str, str]], nets: dict[str, list[str]]) -> De
 
 
 def test_led_current_and_a_missing_resistor():
-    from app.features.debug import calc
-
     led = _design(
         {"D1": ("LED", "Device:LED"), "R1": ("1k", "Device:R")},
         {"+3V3": ["R1.1"], "Net-(D1-A)": ["R1.2", "D1.2(A)"], "GND": ["D1.1(K)"]},
     )
-    (c,) = calc.lookup(led)
+    (c,) = calc_lookup(led)
     assert c.kind == "led_current" and not c.flagged
     assert c.value == pytest.approx(1.5, abs=0.01)  # (3.3 - 1.8) / 1k
 
     bare = _design({"D1": ("LED", "Device:LED")}, {"+5V": ["D1.2(A)"], "GND": ["D1.1(K)"]})
-    (c,) = calc.lookup(bare)
+    (c,) = calc_lookup(bare)
     assert c.flagged and "no resistor" in c.text
 
 
 def test_i2c_pullups_are_found_or_flagged_and_qspi_clocks_ignored():
-    from app.features.debug import calc
-
     parts = {"U1": ("MCU", "x:y"), "U2": ("SENSOR", "x:y"), "R1": ("4k7", "Device:R")}
     design = _design(
         parts,
@@ -2271,7 +2267,7 @@ def test_i2c_pullups_are_found_or_flagged_and_qspi_clocks_ignored():
             "QSPI_SCLK": ["U1.4(QSPI_SCLK)", "U2.3(CLK)"],
         },
     )
-    calcs = calc.lookup(design)
+    calcs = calc_lookup(design)
     by_net = {c.text.split(" net ")[1].split(" ")[0]: c for c in calcs}
     assert set(by_net) == {"IO8_SCL", "IO10_SDA"}
     assert by_net["IO10_SDA"].flagged and calcs[0] is by_net["IO10_SDA"]  # flagged first
@@ -2279,8 +2275,6 @@ def test_i2c_pullups_are_found_or_flagged_and_qspi_clocks_ignored():
 
 
 def test_rc_delay_and_divider():
-    from app.features.debug import calc
-
     design = _design(
         {
             "U1": ("ESP32-C3-MINI-1", "x:y"),
@@ -2297,25 +2291,21 @@ def test_rc_delay_and_divider():
             "BAT_SENSE": ["R2.2", "R3.1", "U1.5(GPIO2)"],
         },
     )
-    kinds = {c.kind: c for c in calc.lookup(design)}
+    kinds = {c.kind: c for c in calc_lookup(design)}
     assert kinds["rc_delay"].value == pytest.approx(10.0)  # ms
     assert kinds["divider"].unit == "×" and kinds["divider"].value == pytest.approx(0.5)
 
 
 def test_an_i2c_pullup_above_the_ic_supply_is_flagged():
-    from app.features.debug import calc
-
     design = _design(
         {"U1": ("MCU", "x:y"), "R1": ("10k", "Device:R")},
         {"VBUS": ["R1.1"], "+3V3": ["U1.1(VDD)"], "SDA": ["R1.2", "U1.2(SDA)"]},
     )
-    (c,) = calc.lookup(design)
+    (c,) = calc_lookup(design)
     assert c.flagged and "5 V" in c.text and "+3V3" in c.text
 
 
 def test_an_i2c_pullup_is_compared_with_the_io_supply_not_the_core():
-    from app.features.debug import calc
-
     design = _design(
         {"U1": ("RP2040", "x:y"), "R1": ("4k7", "Device:R")},
         {
@@ -2324,7 +2314,7 @@ def test_an_i2c_pullup_is_compared_with_the_io_supply_not_the_core():
             "SDA": ["U1.6(GPIO4)", "R1.2"],
         },
     )
-    (c,) = [c for c in calc.lookup(design) if c.kind == "i2c_pullup"]
+    (c,) = [c for c in calc_lookup(design) if c.kind == "i2c_pullup"]
     assert not c.flagged
 
 
@@ -2342,10 +2332,8 @@ def _pulled(rail: str, pin: str, mcu: str = "ESP32-C3-MINI-1", extra: list[str] 
 
 
 def test_a_pullup_above_the_ic_supply_is_flagged_off_i2c_too():
-    from app.features.debug import calc
-
     def over(d: Design) -> list[Calculation]:
-        return [c for c in calc.lookup(d) if c.kind == "overvoltage_pullup"]
+        return [c for c in calc_lookup(d) if c.kind == "overvoltage_pullup"]
 
     (c,) = over(_pulled("+5V", "GPIO3"))
     assert c.flagged and c.value == 5 and c.expected == 3.3 and "protection diode" in c.text
@@ -2366,15 +2354,13 @@ def _uart(tx_net: list[str], rx_net: list[str], mcu: str = "STM32F030C8Tx") -> D
 
 
 def test_uart_swapped_between_an_stm32_and_a_bridge_is_one_flag():
-    from app.features.debug import calc
-
-    (c,) = calc.lookup(_uart(["U1.30(PA9)", "U2.26(TXD)"], ["U1.31(PA10)", "U2.25(RXD)"]))
+    (c,) = calc_lookup(_uart(["U1.30(PA9)", "U2.26(TXD)"], ["U1.31(PA10)", "U2.25(RXD)"]))
     assert c.kind == "uart" and c.flagged and "swapped" in c.text
     assert set(c.pins) == {"U1.30", "U2.26", "U1.31", "U2.25"}
     assert "PA9 = USART1_TX" in c.text and "STM32F030C8Tx" in c.text and "SWAP" in c.text
 
     # Correctly crossed: nothing to say.
-    assert calc.lookup(_uart(["U1.30(PA9)", "U2.25(RXD)"], ["U1.31(PA10)", "U2.26(TXD)"])) == []
+    assert calc_lookup(_uart(["U1.30(PA9)", "U2.25(RXD)"], ["U1.31(PA10)", "U2.26(TXD)"])) == []
 
 
 def test_a_uart_flag_draws_its_pins_red_in_the_diagram():
@@ -2415,32 +2401,28 @@ def test_a_uart_flag_draws_its_pins_red_in_the_diagram():
 
 
 def test_uart_direction_comes_from_pin_names_or_the_rp2040_table():
-    from app.features.debug import calc
-
-    (c,) = calc.lookup(_uart(["U1.2(GPIO0)", "U2.26(TXD)"], [], mcu="RP2040"))
+    (c,) = calc_lookup(_uart(["U1.2(GPIO0)", "U2.26(TXD)"], [], mcu="RP2040"))
     assert c.flagged and "two transmit outputs" in c.text and "Table 279" in c.text
     assert "SWAP" not in c.text  # RP2040 has no such bit
 
     # An MCU not in the table, with a port-named pin, has no known direction.
-    assert calc.lookup(_uart(["U1.2(PA9)", "U2.26(TXD)"], [], mcu="ATSAMD21")) == []
+    assert calc_lookup(_uart(["U1.2(PA9)", "U2.26(TXD)"], [], mcu="ATSAMD21")) == []
     # Named on both sides: TXD0 to TXD.
-    (c,) = calc.lookup(_uart(["U1.2(TXD0)", "U2.26(TXD)"], [], mcu="ESP32"))
+    (c,) = calc_lookup(_uart(["U1.2(TXD0)", "U2.26(TXD)"], [], mcu="ESP32"))
     assert c.flagged
 
 
 def test_uart_check_stays_quiet_on_look_alikes():
-    from app.features.debug import calc
-
     # A board-outline symbol naming its pin after the chip's own signal.
     passthrough = _uart(["U1.30(GPIO20/U0RXD)", "U2.15(RXD/GPIO20)"], [], mcu="ESP32-C3")
-    assert calc.lookup(passthrough) == []
+    assert calc_lookup(passthrough) == []
     # Two receivers listening to a header that brings the transmitter in.
-    assert calc.lookup(_uart(["U1.31(PA10)", "U2.25(RXD)", "J1.1(Pin_1)"], [])) == []
+    assert calc_lookup(_uart(["U1.31(PA10)", "U2.25(RXD)", "J1.1(Pin_1)"], [])) == []
     # A status pin, not the data line.
-    assert calc.lookup(_uart(["U1.30(PA9)", "U2.12(TX_LED)"], [])) == []
+    assert calc_lookup(_uart(["U1.30(PA9)", "U2.12(TX_LED)"], [])) == []
     # A CAN transceiver's TXD is its input: MCU TX to it is correct.
     can = _uart(["U1.30(PA9)", "U2.1(TXD)"], ["U2.7(CANH)"])
-    assert calc.lookup(can) == []
+    assert calc_lookup(can) == []
 
 
 def _ldo(en_net: str, en_pin: str = "EN") -> Design:
@@ -2451,14 +2433,12 @@ def _ldo(en_net: str, en_pin: str = "EN") -> Design:
 
 
 def test_a_regulator_enabled_from_its_own_output_is_flagged():
-    from app.features.debug import calc
-
-    (c,) = calc.lookup(_ldo("+3V3"))
+    (c,) = calc_lookup(_ldo("+3V3"))
     assert c.kind == "enable_pin" and c.flagged and set(c.pins) == {"U3.3", "U3.5"}
     assert "never starts" in c.text and "tie U3.3 to RAW" in c.text
 
     def kinds(d: Design) -> set[str]:
-        return {c.kind for c in calc.lookup(d)}
+        return {c.kind for c in calc_lookup(d)}
 
     assert "enable_pin" not in kinds(_ldo("RAW"))  # EN on the input: normal
     assert "enable_pin" not in kinds(_ldo("+3V3", en_pin="~{EN}"))  # active-low
@@ -2481,10 +2461,8 @@ def _boot0(
 
 
 def test_a_boot0_that_never_reaches_ground_is_flagged():
-    from app.features.debug import calc
-
     def boot(d: Design) -> list[Calculation]:
-        return [c for c in calc.lookup(d) if c.kind == "enable_pin"]
+        return [c for c in calc_lookup(d) if c.kind == "enable_pin"]
 
     # The switch picks +3V3 or R1, but R1 also goes to +3V3 (orbit-boot0-high).
     stuck = {"BOOT0": ["SW1.2"], "+3V3": ["SW1.3", "R1.1"], "Net-(SW1-1)": ["SW1.1", "R1.2"]}
@@ -2521,28 +2499,24 @@ def _usb_c(cc1: list[str], cc2: list[str], resistors: dict[str, str]) -> Design:
 
 
 def test_usb_c_cc_pulldowns_are_checked():
-    from app.features.debug import calc
-
-    (good,) = calc.lookup(_usb_c(["R6.1"], ["R7.1"], {"R6": "5.1k", "R7": "5k1"}))
+    (good,) = calc_lookup(_usb_c(["R6.1"], ["R7.1"], {"R6": "5.1k", "R7": "5k1"}))
     assert good.kind == "usb_cc" and not good.flagged and "own 5.1 kΩ" in good.text
 
     shared = ["R6.1"]
-    (c,) = calc.lookup(_usb_c(shared, shared, {"R6": "5.1k"}))
+    (c,) = calc_lookup(_usb_c(shared, shared, {"R6": "5.1k"}))
     assert c.flagged and "tied together" in c.text and "R6.1" in c.pins
 
-    (c,) = calc.lookup(_usb_c(["R6.1"], [], {"R6": "5.1k"}))
+    (c,) = calc_lookup(_usb_c(["R6.1"], [], {"R6": "5.1k"}))
     assert c.flagged and c.value is None and "CC2 (J1.B5) has no resistor" in c.text
 
-    (c,) = calc.lookup(_usb_c(["R6.1"], ["R7.1"], {"R6": "5.1k", "R7": "56k"}))
+    (c,) = calc_lookup(_usb_c(["R6.1"], ["R7.1"], {"R6": "5.1k", "R7": "56k"}))
     assert c.flagged and c.value == 56000 and "Rp" in c.text
 
 
 def test_usb_c_cc_left_to_a_pd_controller_or_a_source_is_not_flagged():
-    from app.features.debug import calc
-
     pd = _usb_c(["U1.1(CC1)"], ["U1.2(CC2)"], {})
     pd.parts["U1"] = Part("U1", "CH224K", "x:y", "")
-    assert calc.lookup(pd) == []
+    assert calc_lookup(pd) == []
 
     source = _design(
         {
@@ -2556,19 +2530,17 @@ def test_usb_c_cc_left_to_a_pd_controller_or_a_source_is_not_flagged():
             "CC2": ["J1.B5(CC2)", "R2.2"],
         },
     )
-    (c,) = calc.lookup(source)
+    (c,) = calc_lookup(source)
     assert not c.flagged and "source port" in c.text
 
 
 def test_a_supply_rail_with_no_capacitor_is_flagged():
-    from app.features.debug import calc
-
     parts = {"U1": ("CH340C", "x:y"), "U2": ("AMS1117-3.3", "x:y"), "C1": ("100n", "Device:C")}
     bare = _design(
         parts,
         {"+5V": ["U1.16(VCC)", "U2.3(VIN)"], "+3V3": ["U2.2(VOUT)", "C1.1"], "GND": ["C1.2"]},
     )
-    flagged = {c.ic: c for c in calc.lookup(bare) if c.kind == "decoupling"}
+    flagged = {c.ic: c for c in calc_lookup(bare) if c.kind == "decoupling"}
     assert set(flagged) == {"U1", "U2"} and all(c.flagged for c in flagged.values())
     assert "+5V" in flagged["U1"].text and "no capacitor" in flagged["U1"].text
 
@@ -2576,17 +2548,15 @@ def test_a_supply_rail_with_no_capacitor_is_flagged():
         parts,
         {"+5V": ["U1.16(VCC)", "U2.3(VIN)", "C1.1"], "+3V3": ["U2.2(VOUT)"], "GND": ["C1.2"]},
     )
-    assert not [c for c in calc.lookup(decoupled) if c.kind == "decoupling"]
+    assert not [c for c in calc_lookup(decoupled) if c.kind == "decoupling"]
 
 
 def test_fewer_capacitors_than_power_pins_is_a_hint_not_a_flag():
-    from app.features.debug import calc
-
     design = _design(
         {"U1": ("RP2040", "x:y"), "C1": ("100n", "Device:C")},
         {"+3V3": ["U1.1(IOVDD)", "U1.10(IOVDD)", "U1.48(USB_VDD)", "C1.1"], "GND": ["C1.2"]},
     )
-    (c,) = calc.lookup(design)
+    (c,) = calc_lookup(design)
     assert c.kind == "decoupling" and not c.flagged and "3 power pins" in c.text
 
 
@@ -2602,20 +2572,19 @@ def _ams1117(vin_net: str, value: str = "AMS1117-3.3") -> Design:
 
 
 def test_ams1117_dropout_is_calculated_and_flagged_below_the_typical_dropout():
-    from app.features.debug import calc
     from app.features.debug.circuit import reference
 
-    (ok,) = [c for c in calc.lookup(_ams1117("+5V")) if c.kind == "dropout"]
+    (ok,) = [c for c in calc_lookup(_ams1117("+5V")) if c.kind == "dropout"]
     assert not ok.flagged and ok.value == pytest.approx(1.7)
 
-    (low,) = [c for c in calc.lookup(_ams1117("+3V7")) if c.kind == "dropout"]
+    (low,) = [c for c in calc_lookup(_ams1117("+3V7")) if c.kind == "dropout"]
     assert low.flagged and low.value == pytest.approx(0.4) and "below the dropout" in low.text
 
-    (cell,) = [c for c in calc.lookup(_ams1117("+BATT")) if c.kind == "dropout"]
+    (cell,) = [c for c in calc_lookup(_ams1117("+BATT")) if c.kind == "dropout"]
     assert not cell.flagged and "Li-ion" in cell.text and cell.value == pytest.approx(0.9)
 
     # The adjustable part has no voltage in its value; the output net's name gives it.
-    (adj,) = [c for c in calc.lookup(_ams1117("+5V", "AMS1117")) if c.kind == "dropout"]
+    (adj,) = [c for c in calc_lookup(_ams1117("+5V", "AMS1117")) if c.kind == "dropout"]
     assert adj.value == pytest.approx(1.7)
     notes = reference.lookup(_ams1117("+5V"))
     assert notes and all(n.part == "AMS1117-3.3" for n in notes)

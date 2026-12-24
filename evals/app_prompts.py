@@ -49,8 +49,9 @@ sys.path.insert(0, "/app")
 from app.core.ai.chat import complete_text  # noqa: E402
 from app.core.ai.structured import complete_structured  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug import calc, context, evidence, prompt, spice_circuits, spice_convert  # noqa: E402
+from app.features.debug import context, evidence, prompt, spice_circuits, spice_convert  # noqa: E402
 from app.features.debug.circuit import pins, reference  # noqa: E402
+from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup  # noqa: E402
 from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
 from app.features.debug.facts import DatasheetReading, FactReader, RedisFactsCache  # noqa: E402
 from app.features.debug.kicad.board import parse as parse_board  # noqa: E402
@@ -120,7 +121,7 @@ def build_input(
         else prompt.number_symptoms((case_dir / "symptom.md").read_text()),
         measurements=[],
         references=reference.lookup(design),
-        calculations=calc.lookup(design),
+        calculations=calc_lookup(design),
         erc_report=erc.read_text() if erc.exists() else "(none)",
         board=parse_board(pcb.read_text()) if pcb.exists() else None,
         board_report=layout.read_text() if layout.exists() else None,
@@ -217,7 +218,7 @@ async def simulate(
     models = await spice_convert.check(
         await finder.find(parts, sheets, {}, ""), {}, Ngspice()
     )
-    calcs = calc.lookup(design)
+    calcs = calc_lookup(design)
     runner = CachedRunner(Ngspice(timeout_s=settings.NGSPICE_MODEL_TIMEOUT_S))
     return [
         sim

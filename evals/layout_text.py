@@ -21,8 +21,9 @@ import sys
 
 from app_prompts import parse_compact  # same directory: /evals
 
-from app.features.debug import calc, layout
+from app.features.debug import layout
 from app.features.debug.circuit import power
+from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.kicad.board import parse
 from app.features.debug.kicad.design import parse_drc
 
@@ -33,7 +34,7 @@ def main() -> None:
     case, pcb, drc_json = sys.argv[1:]
     case_dir = CASES / case
     design = parse_compact((case_dir / "netlist.txt").read_text())
-    tree = power.build(design, calc.lookup(design))
+    tree = power.build(design, calc_lookup(design))
     facts = layout.check(design, parse(pathlib.Path(pcb).read_text()), tree)
     print(layout.format_board(parse_drc(pathlib.Path(drc_json).read_text()), facts))
 

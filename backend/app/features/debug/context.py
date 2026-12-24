@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from app.features.debug import (
     application,
     budget,
-    calc,
     esd,
     layout,
     mcu,
@@ -30,6 +29,7 @@ from app.features.debug import (
     voltage,
 )
 from app.features.debug.circuit import pins, power, reference, roles
+from app.features.debug.circuit.calculations.lookup import format_calculations
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading
 from app.features.debug.kicad.board import Board
@@ -182,7 +182,7 @@ def build(
         findings=pins.format_findings(table.findings),
         warnings=pins.format_warnings(table.warnings),
         references=reference.format_notes(references),
-        calculations=calc.format_calculations(calcs),
+        calculations=format_calculations(calcs),
         datasheet_facts=reading.text,
         deviations=application.format_deviations(deviations) if reading.application else "",
         power=power.format_power(tree),
