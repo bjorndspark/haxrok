@@ -24,8 +24,9 @@ from app.features.debug.schemas import (
     SpiceModelStatus,
     WiringFix,
 )
-from app.features.debug.spice import Ngspice, Run
-from app.features.debug.spice_convert import ModelFiles
+from app.features.debug.spice.convert import ModelFiles
+from app.features.debug.spice.ngspice import Ngspice
+from app.features.debug.spice.runner import Run
 
 needs_ngspice = pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
 

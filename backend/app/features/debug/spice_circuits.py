@@ -1,7 +1,7 @@
 """Simulates each regulator's circuit with its vendor SPICE model, and
 checks the waveform against the datasheet limits (plan 004 step 6).
 
-For each IC whose model loads (``spice_convert.check``), ``plan`` cuts its
+For each IC whose model loads (``convert.check``), ``plan`` cuts its
 circuit out of the netlist: the regulator's pin nets and the chain from
 its source (``chain``, plan 006 step 2), with the passives (R, C, L, D)
 whose both ends are on them or on ground. The chain follows the power
@@ -95,8 +95,9 @@ from app.features.debug.schemas import (
     SpiceModelStatus,
     WiringFix,
 )
-from app.features.debug.spice import RESET_RELEASE, ModelRunner, Run, one_line, time_unit
-from app.features.debug.spice_convert import MODES, ModelFiles, model_files, ngspice_error
+from app.features.debug.spice.convert import MODES, ModelFiles, model_files, ngspice_error
+from app.features.debug.spice.rc import RESET_RELEASE, one_line, time_unit
+from app.features.debug.spice.runner import ModelRunner, Run
 
 logger = get_logger(__name__)
 

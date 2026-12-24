@@ -10,7 +10,7 @@ aren't committed (their licences don't allow it), so this downloads them:
   (downloaded in a browser: LTspice's and other vendors' models), one check
   per file, with the files of its folder beside it.
 
-Each model goes through ``spice_convert.check``, as on a real run. A model
+Each model goes through ``convert.check``, as on a real run. A model
 that doesn't load names the construct a rewrite would be for.
 """
 
@@ -23,19 +23,19 @@ from pathlib import Path
 # `import app.*` works regardless of the invocation cwd.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.features.debug import spice_convert  # noqa: E402
 from app.features.debug.datasheets.datasheet import HttpFetcher  # noqa: E402
 from app.features.debug.kicad.design import Part  # noqa: E402
 from app.features.debug.kicad.project import MODEL_SUFFIXES  # noqa: E402
 from app.features.debug.schemas import DatasheetStatus, SpiceModelStatus  # noqa: E402
-from app.features.debug.spice import Ngspice  # noqa: E402
-from app.features.debug.spice_models import (  # noqa: E402
+from app.features.debug.spice import convert  # noqa: E402
+from app.features.debug.spice.models import (  # noqa: E402
     ModelFile,
     SpiceModels,
     SpiceModelStore,
     classify,
     pick,
 )
+from app.features.debug.spice.ngspice import Ngspice  # noqa: E402
 
 # A spread of TI's model kinds: switchers, LDOs, op amps, a comparator, a
 # current-sense amp.
@@ -119,7 +119,7 @@ async def main() -> int:
     (args.root / "manual").mkdir(parents=True, exist_ok=True)
     hand = manual(args.root)
     statuses = ([] if args.offline else await web(args.root)) + hand
-    checked = await spice_convert.check(statuses, {}, Ngspice())
+    checked = await convert.check(statuses, {}, Ngspice())
     print(table(checked))
     tried = [s for s in checked if s.loads is not None]
     print(f"\n{sum(bool(s.loads) for s in tried)} of {len(tried)} checked models load.")

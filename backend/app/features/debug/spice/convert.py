@@ -35,8 +35,8 @@ from pathlib import Path, PurePosixPath
 
 from app.features.debug.kicad.project import MODEL_SUFFIXES
 from app.features.debug.schemas import SpiceModelStatus
-from app.features.debug.spice import Log, SpiceLoader
-from app.features.debug.spice_models import model_names
+from app.features.debug.spice.models import model_names
+from app.features.debug.spice.runner import Log, SpiceLoader
 
 # The compatibility mode for each dialect; ``ngspice`` needs none.
 MODES = {"ngspice": "", "pspice": "ps", "ltspice": "lt"}

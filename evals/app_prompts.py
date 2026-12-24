@@ -49,7 +49,7 @@ sys.path.insert(0, "/app")
 from app.core.ai.chat import complete_text  # noqa: E402
 from app.core.ai.structured import complete_structured  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug import context, evidence, prompt, spice_circuits, spice_convert  # noqa: E402
+from app.features.debug import context, evidence, prompt, spice_circuits  # noqa: E402
 from app.features.debug.circuit import pins, reference  # noqa: E402
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup  # noqa: E402
 from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
@@ -64,9 +64,10 @@ from app.features.debug.schemas import (  # noqa: E402
     SimAnalysis,
     Simulation,
 )
-from app.features.debug.spice import Ngspice  # noqa: E402
-from app.features.debug.spice_cache import CachedRunner  # noqa: E402
-from app.features.debug.spice_models import SpiceModels, SpiceModelStore  # noqa: E402
+from app.features.debug.spice import convert  # noqa: E402
+from app.features.debug.spice.cache import CachedRunner  # noqa: E402
+from app.features.debug.spice.models import SpiceModels, SpiceModelStore  # noqa: E402
+from app.features.debug.spice.ngspice import Ngspice  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent
 
@@ -215,7 +216,7 @@ async def simulate(
     finder = SpiceModels(
         fetcher, SpiceModelStore(pathlib.Path(settings.SPICE_MODEL_DIR))
     )
-    models = await spice_convert.check(
+    models = await convert.check(
         await finder.find(parts, sheets, {}, ""), {}, Ngspice()
     )
     calcs = calc_lookup(design)

@@ -46,7 +46,7 @@ from app.features.debug.schemas import (
     PinFact,
     SpiceModelStatus,
 )
-from app.features.debug.spice import Log, Run
+from app.features.debug.spice.runner import Log, Run
 
 ROOT_SCH = b'(kicad_sch (version 20231120)\n (sheet (property "Sheetfile" "power.kicad_sch"))\n)'
 SUB_SCH = b"(kicad_sch (version 20231120))"
@@ -584,10 +584,10 @@ def _vbus_i2c() -> Design:
 
 
 async def _simulated(design: Design, fake: FakeSpice) -> tuple[list[Calculation], list]:
-    from app.features.debug import spice
+    from app.features.debug.spice import rc
 
     calcs = calc_lookup(design)
-    return calcs, [s async for s in spice.simulate(spice.plan(calcs, design), fake)]
+    return calcs, [s async for s in rc.simulate(rc.plan(calcs, design), fake)]
 
 
 async def test_a_flagged_i2c_line_gets_a_simulated_rise():
@@ -705,16 +705,15 @@ def _ldo_reading(startup_us: float | None = 1000) -> DatasheetReading:
 async def _ramped(design: Design, reading: DatasheetReading, fake: FakeSpice):
     """``design``'s one RC delay, simulated as the stream does once the
     datasheets are read."""
-    from app.features.debug import spice, spice_circuits
+    from app.features.debug import spice_circuits
     from app.features.debug.circuit.calculations.rc import RcLine
+    from app.features.debug.spice import rc
 
-    (job,) = spice.plan(calc_lookup(design), design)
+    (job,) = rc.plan(calc_lookup(design), design)
     assert isinstance(job.line, RcLine) and job.line.rail == "+3V3"
     ref = spice_circuits.regulator_of(design, job.line.rail)
     assert ref == "U2"
-    (sim,) = [
-        s async for s in spice.simulate([spice.with_ramp(job, regulator.ramp(ref, reading))], fake)
-    ]
+    (sim,) = [s async for s in rc.simulate([rc.with_ramp(job, regulator.ramp(ref, reading))], fake)]
     return sim
 
 
@@ -866,7 +865,7 @@ class SlowSpice(FakeSpice):
 
 
 async def test_simulations_run_in_parallel_up_to_the_limit():
-    from app.features.debug import spice
+    from app.features.debug.spice import rc
 
     # Six EN pins, each with its own RC: six jobs.
     parts = {"U1": ("MCU", "x:y")}
@@ -881,12 +880,12 @@ async def test_simulations_run_in_parallel_up_to_the_limit():
     fake = SlowSpice()
     _, sims = await _simulated(design, fake)
     assert len(sims) == 6 and len({s.id for s in sims}) == 6
-    assert fake.peak == spice._PARALLEL
+    assert fake.peak == rc._PARALLEL
 
 
 def test_net_name_cannot_add_lines_to_the_deck():
     from app.features.debug.circuit.calculations.i2c import I2cLine
-    from app.features.debug.spice import netlist
+    from app.features.debug.spice.rc import netlist
 
     # A crafted label could smuggle a .control block (and its `shell`
     # command) into the deck through the title line.
@@ -941,7 +940,7 @@ async def test_prepare_load_checks_each_found_model(tmp_path):
 
 
 async def test_ngspice_runner_reads_wrdata_and_falls_back_to_none(tmp_path):
-    from app.features.debug.spice import Ngspice
+    from app.features.debug.spice.ngspice import Ngspice
 
     ok = _script(tmp_path, 'test "$1" = -b && test -f "$2" && echo " 0 0" > out.txt\n')
     assert await Ngspice(binary=ok).run("* deck\n") == " 0 0\n"

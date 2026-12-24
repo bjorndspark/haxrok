@@ -43,9 +43,7 @@ from app.features.debug import (
     prompt,
     record,
     review_file,
-    spice,
     spice_circuits,
-    spice_convert,
 )
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
@@ -88,7 +86,9 @@ from app.features.debug.schemas import (
     Simulation,
     Symptom,
 )
-from app.features.debug.spice_models import SpiceModelFinder
+from app.features.debug.spice import convert, rc
+from app.features.debug.spice.models import SpiceModelFinder
+from app.features.debug.spice.runner import ModelRunner, SpiceLoader, SpiceRunner
 
 logger = get_logger(__name__)
 
@@ -148,7 +148,7 @@ async def prepare(
     mode: Mode = "debug",
     language: Language = "en",
     *,
-    ngspice: spice.SpiceLoader | None = None,
+    ngspice: SpiceLoader | None = None,
     analyses: Sequence[SimAnalysis] = ("startup",),
     battery: power.Range | None = None,
 ) -> Prepared:
@@ -182,7 +182,7 @@ async def prepare(
     sheets = await datasheets.find(ic_parts)
     models = await spice_models.find(ic_parts, sheets, project.files, project.root)
     if ngspice is not None:
-        models = await spice_convert.check(models, project.files, ngspice)
+        models = await convert.check(models, project.files, ngspice)
     numbered = [
         Measurement(id=f"m{i}", step_id=m.step_id, context=m.context, value=m.value)
         for i, m in enumerate(measurements, start=1)
@@ -257,9 +257,9 @@ def _parse_board(project: str, path: str | None, files: dict[str, bytes]) -> Boa
 async def stream(
     prepared: Prepared,
     model: Model,
-    ngspice: spice.SpiceRunner | None = None,
+    ngspice: SpiceRunner | None = None,
     facts: FactReader | None = None,
-    models: spice.ModelRunner | None = None,
+    models: ModelRunner | None = None,
     recorder: record.Recorder | None = None,
 ) -> AsyncIterator[SseEvent]:
     """``_stream``'s events, each recorded with ``recorder`` as it is sent,
@@ -293,9 +293,9 @@ def _input(prepared: Prepared) -> dict[str, object]:
 async def _stream(
     prepared: Prepared,
     model: Model,
-    ngspice: spice.SpiceRunner | None,
+    ngspice: SpiceRunner | None,
     facts: FactReader | None,
-    models: spice.ModelRunner | None,
+    models: ModelRunner | None,
     rec: record.Recorder,
 ) -> AsyncGenerator[SseEvent]:
     """The SSE body for one analysis run: the review (with ``facts``, after
@@ -319,7 +319,7 @@ async def _stream(
     try:
         sources = [_review(prepared, model, facts, reading, rec)]
         if ngspice is not None:
-            now, fed = _by_rail(spice.plan(prepared.calculations, prepared.design), prepared)
+            now, fed = _by_rail(rc.plan(prepared.calculations, prepared.design), prepared)
             if now:
                 sources.append(_simulations(now, ngspice))
             if fed:
@@ -352,7 +352,7 @@ async def _read(prepared: Prepared, facts: FactReader | None) -> DatasheetReadin
 async def _vendor_simulations(
     prepared: Prepared,
     reading: Awaitable[DatasheetReading],
-    runner: spice.ModelRunner,
+    runner: ModelRunner,
     out: asyncio.Queue[SseEvent],
 ) -> None:
     """Run the vendor-model simulations into ``out``, then ``_DONE``. A
@@ -387,24 +387,22 @@ async def _vendor_simulations(
         out.put_nowait(_DONE)
 
 
-async def _simulations(
-    jobs: list[spice.Job], ngspice: spice.SpiceRunner
-) -> AsyncIterator[SseEvent]:
+async def _simulations(jobs: list[rc.Job], ngspice: SpiceRunner) -> AsyncIterator[SseEvent]:
     start = time.monotonic()
     n = 0
-    async for sim in spice.simulate(jobs, ngspice):
+    async for sim in rc.simulate(jobs, ngspice):
         n += 1
         yield _event("simulation", sim.model_dump_json())
     logger.info("ngspice: %d of %d simulations in %.2fs", n, len(jobs), time.monotonic() - start)
 
 
 def _by_rail(
-    jobs: list[spice.Job], prepared: Prepared
-) -> tuple[list[spice.Job], list[tuple[spice.Job, str]]]:
+    jobs: list[rc.Job], prepared: Prepared
+) -> tuple[list[rc.Job], list[tuple[rc.Job, str]]]:
     """``jobs`` split into those that run now and the enable/reset RCs whose
     rail a regulator feeds, with that regulator's ref."""
-    now: list[spice.Job] = []
-    fed: list[tuple[spice.Job, str]] = []
+    now: list[rc.Job] = []
+    fed: list[tuple[rc.Job, str]] = []
     for job in jobs:
         rail = job.line.rail if isinstance(job.line, RcLine) else None
         ref = spice_circuits.regulator_of(prepared.design, rail) if rail else None
@@ -416,9 +414,9 @@ def _by_rail(
 
 
 async def _ramped_simulations(
-    fed: list[tuple[spice.Job, str]],
+    fed: list[tuple[rc.Job, str]],
     reading: Awaitable[DatasheetReading],
-    ngspice: spice.SpiceRunner,
+    ngspice: SpiceRunner,
 ) -> AsyncIterator[SseEvent]:
     """The regulator-fed RC runs: each rail ramps over its regulator's
     start-up time from the datasheet reading, or stays a step without one
@@ -428,7 +426,7 @@ async def _ramped_simulations(
     except Exception:
         logger.warning("datasheet reading failed; RC rails stay steps", exc_info=True)
         got = DatasheetReading()
-    jobs = [spice.with_ramp(job, regulator.ramp(ref, got)) for job, ref in fed]
+    jobs = [rc.with_ramp(job, regulator.ramp(ref, got)) for job, ref in fed]
     async for ev in _simulations(jobs, ngspice):
         yield ev
 
@@ -617,7 +615,7 @@ _R_OHM = (1.0, 100e6)
 _C_FARAD = (0.1e-12, 0.1)
 
 
-async def rerun(req: RerunRequest, runner: spice.SpiceRunner) -> Simulation:
+async def rerun(req: RerunRequest, runner: SpiceRunner) -> Simulation:
     """An RC simulation re-run with the user's R and C. Raises
     BadRequestError for a run that isn't RC or a value out of bounds, and
     AppError when ngspice can't run it."""
@@ -629,7 +627,7 @@ async def rerun(req: RerunRequest, runner: spice.SpiceRunner) -> Simulation:
     if not _C_FARAD[0] <= req.c_farad <= _C_FARAD[1]:
         raise BadRequestError("C must be between 0.1 pF and 0.1 F.", field="c_farad")
     start = time.monotonic()
-    new = await spice.rerun(sim, req.r_ohm, req.c_farad, runner)
+    new = await rc.rerun(sim, req.r_ohm, req.c_farad, runner)
     if new is None:
         raise AppError("ngspice couldn't run the what-if.", error_code="SIMULATION_FAILED")
     logger.info(

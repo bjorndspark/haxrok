@@ -10,7 +10,7 @@ import zipfile
 from app.features.debug.datasheets.datasheet import LCSC_PRODUCT_URL, Fetched
 from app.features.debug.kicad.design import Part, parse_netlist
 from app.features.debug.schemas import DatasheetStatus
-from app.features.debug.spice_models import (
+from app.features.debug.spice.models import (
     TI_PRODUCT_URL,
     ModelFile,
     SpiceModels,
@@ -113,10 +113,10 @@ def test_a_zip_keeps_only_its_model_text_files_by_basename():
 
 
 def test_a_zip_caps_member_count_and_size(monkeypatch):
-    from app.features.debug import spice_models
+    from app.features.debug.spice import models
 
-    monkeypatch.setattr(spice_models, "_ZIP_MAX_FILES", 2)
-    monkeypatch.setattr(spice_models, "_MODEL_MAX_BYTES", 100)
+    monkeypatch.setattr(models, "_ZIP_MAX_FILES", 2)
+    monkeypatch.setattr(models, "_MODEL_MAX_BYTES", 100)
     body = _zip({"big.lib": b"*" * 200, "a.lib": NGSPICE[:50], "b.lib": b"x", "c.lib": b"y"})
     got = model_files(Fetched("https://x.test/m.zip", "application/zip", body))
     assert [n for n, _ in got] == ["a.lib", "b.lib"]

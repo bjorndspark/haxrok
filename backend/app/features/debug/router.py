@@ -35,9 +35,9 @@ from app.features.debug.schemas import (
     SimAnalysis,
     Simulation,
 )
-from app.features.debug.spice import Ngspice
-from app.features.debug.spice_cache import CachedRunner
-from app.features.debug.spice_models import SpiceModels, SpiceModelStore
+from app.features.debug.spice.cache import CachedRunner
+from app.features.debug.spice.models import SpiceModels, SpiceModelStore
+from app.features.debug.spice.ngspice import Ngspice
 
 router = APIRouter(prefix="/debug", tags=["debug"])
 

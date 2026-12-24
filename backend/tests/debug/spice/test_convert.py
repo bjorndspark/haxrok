@@ -11,8 +11,7 @@ from pathlib import Path
 import pytest
 
 from app.features.debug.schemas import SpiceModelStatus
-from app.features.debug.spice import Log, Ngspice
-from app.features.debug.spice_convert import (
+from app.features.debug.spice.convert import (
     break_loops,
     check,
     convert,
@@ -25,6 +24,8 @@ from app.features.debug.spice_convert import (
     unsafe,
     verdict,
 )
+from app.features.debug.spice.ngspice import Ngspice
+from app.features.debug.spice.runner import Log
 
 LOADED = "Circuit: * load check\nDoing analysis at TEMP = 27.000000\nNo. of Data Rows : 1\n"
 SOLVED = Log(0, LOADED)

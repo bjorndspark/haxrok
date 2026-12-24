@@ -6,9 +6,10 @@ import shutil
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from app.features.debug import spice_cache
-from app.features.debug.spice import Ngspice, Run
-from app.features.debug.spice_cache import CachedRunner, RedisRunStore
+from app.features.debug.spice import cache
+from app.features.debug.spice.cache import CachedRunner, RedisRunStore
+from app.features.debug.spice.ngspice import Ngspice
+from app.features.debug.spice.runner import Run
 
 
 class MemoryStore:
@@ -42,21 +43,19 @@ DONE = Run(0, "0 0\n1e-6 3.3\n", "pk_in = 1.5 at= 2e-6\n")
 
 
 def test_the_key_changes_with_the_deck_the_models_and_ngspice():
-    k = spice_cache.key("deck", {"a.lib": b"x"}, "ngspice-44.2")
-    assert k.startswith("spice:run:") and k == spice_cache.key(
-        "deck", {"a.lib": b"x"}, "ngspice-44.2"
-    )
-    assert k != spice_cache.key("deck2", {"a.lib": b"x"}, "ngspice-44.2")
-    assert k != spice_cache.key("deck", {"a.lib": b"y"}, "ngspice-44.2")
-    assert k != spice_cache.key("deck", {"b.lib": b"x"}, "ngspice-44.2")
-    assert k != spice_cache.key("deck", {"a.lib": b"x"}, "ngspice-45")
+    k = cache.key("deck", {"a.lib": b"x"}, "ngspice-44.2")
+    assert k.startswith("spice:run:") and k == cache.key("deck", {"a.lib": b"x"}, "ngspice-44.2")
+    assert k != cache.key("deck2", {"a.lib": b"x"}, "ngspice-44.2")
+    assert k != cache.key("deck", {"a.lib": b"y"}, "ngspice-44.2")
+    assert k != cache.key("deck", {"b.lib": b"x"}, "ngspice-44.2")
+    assert k != cache.key("deck", {"a.lib": b"x"}, "ngspice-45")
     # Parts are length-prefixed: moving bytes between them changes the key.
-    assert spice_cache.key("ab", {}, "v") != spice_cache.key("b", {}, "va")
+    assert cache.key("ab", {}, "v") != cache.key("b", {}, "va")
 
 
 def test_a_run_reads_back_as_stored():
-    assert spice_cache.load(spice_cache.dump(DONE)) == DONE
-    assert spice_cache.load("not base64 zlib") is None
+    assert cache.load(cache.dump(DONE)) == DONE
+    assert cache.load("not base64 zlib") is None
 
 
 async def test_a_repeated_deck_is_served_from_the_cache():
@@ -92,7 +91,7 @@ async def test_without_a_version_or_with_ttl_zero_the_cache_is_bypassed(
     await CachedRunner(inner, store).transient("deck", {})
     assert store.data == {}
 
-    monkeypatch.setattr(spice_cache.settings, "SPICE_CACHE_TTL_S", 0)
+    monkeypatch.setattr(cache.settings, "SPICE_CACHE_TTL_S", 0)
     inner, store = FakeNgspice(DONE), MemoryStore()
     runner = CachedRunner(inner, store)
     await runner.transient("deck", {})
@@ -122,12 +121,12 @@ async def test_redis_keeps_runs_for_the_ttl_and_an_outage_runs_ngspice(
     monkeypatch: pytest.MonkeyPatch,
 ):
     redis = FakeRedis()
-    monkeypatch.setattr(spice_cache, "get_redis", lambda: redis)
+    monkeypatch.setattr(cache, "get_redis", lambda: redis)
     inner = FakeNgspice(DONE)
     runner = CachedRunner(inner, RedisRunStore())
     await runner.transient("deck", {})
     assert await runner.transient("deck", {}) == DONE and inner.runs == 1
-    assert list(redis.ttl.values()) == [spice_cache.settings.SPICE_CACHE_TTL_S]
+    assert list(redis.ttl.values()) == [cache.settings.SPICE_CACHE_TTL_S]
 
     redis.broken = True
     assert await runner.transient("deck", {}) == DONE and inner.runs == 2

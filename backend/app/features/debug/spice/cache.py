@@ -24,7 +24,7 @@ from redis.exceptions import RedisError
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.redis import get_redis
-from app.features.debug.spice import ModelRunner, Run
+from app.features.debug.spice.runner import ModelRunner, Run
 
 logger = get_logger(__name__)
 

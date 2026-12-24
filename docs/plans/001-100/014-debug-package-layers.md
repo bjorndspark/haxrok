@@ -151,7 +151,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 3 | `circuit/` holds what the netlist says | done |
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | done |
 | 5 | `datasheets/` holds the datasheets and their facts | done |
-| 6 | `spice/` holds the RC simulations, the runners and the vendor models | proposed |
+| 6 | `spice/` holds the RC simulations, the runners and the vendor models | done |
 | 7 | `spice/regulators/` replaces `spice_circuits.py` | proposed |
 | 8 | `checks/` holds the checks | proposed |
 | 9 | `analysis/` holds the model's input and its checked answer | proposed |
@@ -352,7 +352,7 @@ Bugs found: The rest: `make lint` failed on import order, long lines and the
 docstring of `test_facts.py`; fixed. Round 1
 (claude, Opus 5.6, started from the session): no findings.
 
-## 6. `spice/` holds the RC simulations, the runners and the vendor models
+## 6. `spice/` holds the RC simulations, the runners and the vendor models: done
 
 - `spice.py` splits in three, bottom first: `runner.py` (the `SpiceRunner`,
   `SpiceLoader` and `ModelRunner` protocols, `Log`, `Run`), `rc.py` (the RC
@@ -361,6 +361,50 @@ docstring of `test_facts.py`; fixed. Round 1
   `cache.py`, `models.py` and `convert.py`, with their tests.
 
 **Check:** as step 2.
+
+Decided (2026-12-24), default taken in loop: `ngspice.py` imports only
+`runner.py`. `Ngspice` takes a finished deck and never called `netlist`, so
+the "calls `rc.netlist`" above doesn't hold.
+Decided (2026-12-24), default taken in loop: `one_line`, `time_unit` and
+`RESET_RELEASE` stay in `rc.py`, and `spice_circuits.py` imports them from
+there. `_write` goes to `ngspice.py`, its only user.
+Decided (2026-12-24), default taken in loop: `service.py` imports the modules
+`rc` and `convert`, and the protocols by name from `runner.py`.
+Decided (2026-12-24), default taken in loop: the tests of `rc.py` and
+`ngspice.py` stay in `test_debug_service.py` until step 10, which splits that
+file.
+Decided (2026-12-24), default taken in loop: `spice.py`, `spice.plan` and
+`spice_models` are still named in `backend/Dockerfile`, `kicad/project.py`,
+`circuit/calculations/i2c.py`, `circuit/calculations/rc.py`,
+`schemas/simulation.py`, `schemas/summary.py` and a docstring in `service.py`.
+Step 12 updates the old file names.
+Proposed: `model_files` is one function in `spice/convert.py` (a model ready to
+run) and another in `spice/models.py` (the model files in a download); rename
+one after step 10, when function names may change.
+Proposed: security, a fix of its own soon: `unsafe` in `spice/convert.py`
+refuses `.control` lines but not lines starting `*#`, which ngspice also runs as
+commands, nor a `.control` after a lone carriage return. The reviewer ran a
+shell command from a model file with `*#shell` in the backend container. Refuse
+both, with a test for each in `test_convert.py`.
+
+**Checks:** `check.sh` gave the 37 differences of step 5 before the move. After
+the move `check.sh` gave 50 differences, all module paths: 5 functions of
+`service.py` and 7 tests are new, and `logger` is counted once more because
+`rc.py` and `ngspice.py` each have one. The others are from steps 2 to 5. The
+five scripts loaded. `make lint` and `make test` passed (566 backend, 68
+frontend), each sub-target run on its own. The largest new module is
+`convert.py` (538 lines).
+Copies: a search for a name defined twice in `spice/` found `_PARALLEL`, `_one`,
+`logger` and `model_files` (above), all there before the move; the search for
+`_seconds` found `format_seconds` (`circuit/values.py:91`), which formats
+differently. Names: a search for imports of the four old module paths in
+`backend/` and `evals/` found no match; `rc.py` is also
+`circuit/calculations/rc.py`, both names the plan gives.
+Bugs found: The rest: `test_cache.py` still patched `spice_cache` in one test;
+`make lint` and `make test` failed, and the name was changed.
+Round 1 (claude, Opus 5.6, started from the session): no findings in the
+change. One finding in code the step only moves, skipped as outside the step:
+`unsafe` in `spice/convert.py` (the proposal above).
 
 ## 7. `spice/regulators/` replaces `spice_circuits.py`
 
