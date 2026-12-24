@@ -55,15 +55,20 @@ owner.
 
 **Decision:** architecture rules live in `AGENTS.md` as conventions; tooling
 catches bugs (ruff, mypy, eslint, tsc, pytest) and pins formatting (ruff
-format, prettier), but nothing enforces boundaries in CI.
+format, prettier). CI enforces one boundary: the layer order of the folders in
+`backend/app/features/debug/`. `backend/tests/test_structure.py` holds the
+table of which folder may import which, and fails on any other import.
 
-**Alternatives rejected:** import-linter / eslint-boundaries contracts (the
-flat structure leaves little to enforce — "features don't import each other"
-is one sentence, not a contract file).
+**Alternatives rejected:** import-linter / eslint-boundaries contracts
+("features don't import each other" is one sentence, not a contract file, and
+the debug feature's table fits in a short test, with no new dependency); the
+layer order as a convention only (the debug feature has nine folders, and an
+import in the wrong direction is easy to miss in review).
 
-**Consequence:** drift is caught in review, not by the build. If the codebase
-grows past ~10 feature packages, revisit — retrofitting one contract is cheap
-when the structure is clean.
+**Consequence:** a new folder in the debug feature needs a row in the test's
+table. Every other boundary's drift is caught in review, not by the build. If
+the codebase grows past ~10 feature packages, revisit — retrofitting one
+contract is cheap when the structure is clean.
 
 ## No database; Redis is shared infra
 

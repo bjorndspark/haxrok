@@ -158,7 +158,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 8 | `checks/` holds the checks | done |
 | 9 | `analysis/` holds the model's input and its checked answer | done |
 | 10 | `test_debug_service.py` is split along the modules it tests | done |
-| 11 | A test fails on an import the layer order doesn't allow | proposed |
+| 11 | A test fails on an import the layer order doesn't allow | done |
 | 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
 
 ## 1. The snapshot has a baseline, and `schemas/` is a package: done
@@ -573,7 +573,7 @@ files, `_files` in `spice/regulators/fakes.py`, `_buck` in
 Bugs found: none in the step's own review. Round 1 (claude, `/code-review medium`
 started from the session, on the session's model, Opus 5.6): no findings.
 
-## 11. A test fails on an import the layer order doesn't allow
+## 11. A test fails on an import the layer order doesn't allow: done
 
 - `backend/tests/test_structure.py` holds the layer table, reads each debug
   module's imports with `ast`, function-level imports included, and fails with
@@ -583,6 +583,30 @@ started from the session, on the session's model, Opus 5.6): no findings.
 **Check:** the test passes; with an import of `analysis.context` added by hand
 to `kicad/design.py`, inside a function, the test fails and names the file
 and line; the import is removed again.
+
+Decided (2026-12-24), default taken in loop: a second test runs the same check
+on a small package in a temporary folder, so `make test` keeps proving that the
+check finds an import inside a function, a relative import, an import of the
+root and a folder without a row.
+Decided (2026-12-24), default taken in loop: `service.py` and `router.py` are
+"the root" in the table and in the message, because they sit in no folder of
+their own.
+
+**Checks:** `test_structure.py` passed (2 tests). With an import of
+`analysis.context` inside a function at the end of `kicad/design.py`, the test
+failed with `app/features/debug/kicad/design.py:449 imports analysis`; the
+import was removed and the test passed again. `make lint` and `make test`
+passed (568 backend, 566 before; 68 frontend), each sub-target run on its own.
+`check.sh` gave 101 differences without `test_structure.py`, as in step 10, and
+114 with it; the 13 new ones are the names and tests of the new file. The five
+scripts loaded.
+Copies: a search for `import ast`, `resolve_name` and `rglob(` in `backend/`
+found no other import check. Names: a search for `ALLOWED`, `ROOT`,
+`_imported_` and `_layer_problems` in `backend/` found no match outside the new
+file.
+Bugs found: The rest: a line of the new test was over 100 characters, found by
+`ruff check` and split. Round 1 (claude, `/code-review medium` started from the
+session, on the session's model, Opus 5.6): no findings.
 
 ## 12. `AGENTS.md` says how a feature grows, and a check holds the limits
 
