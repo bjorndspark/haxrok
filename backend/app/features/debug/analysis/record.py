@@ -10,7 +10,11 @@ roughly in the order a run writes them:
 - ``context``: the first call's user message and everything the evidence
   check and the diagrams read (``context_data``), so a recorded answer can
   be checked again without a model call;
-- ``model``: one per model call: its name, which prompt, the answer, seconds;
+- ``baseline``: the project's review file as ``review_file.read`` read it,
+  only in a run a coding agent answers (``service.prepare_review``);
+- ``model``: one per model call: its name, which prompt, the answer, seconds.
+  A coding agent's answer is a ``debug_analysis`` line with ``by`` in place of
+  seconds, one per ``answer.check``;
 - ``keys``: each finding's key and its pins' fingerprints (``keys.build``),
   just before the result event;
 - ``event``: each SSE event as sent, the result included;
@@ -25,7 +29,7 @@ Writing fails open, like the answer cache: an error is logged once and the
 run goes on unrecorded. A line is a small blocking append, not worth a
 thread. Records are kept until deleted by hand (see ``DECISIONS.md``,
 "Runs are recorded as files"). ``load`` and ``evidence_context`` read one
-back, for ``replay``.
+back, for ``replay`` and ``answer``.
 """
 
 import dataclasses
@@ -44,8 +48,17 @@ from app.core.clock import get_clock
 from app.core.logging import get_logger
 from app.features.debug.analysis.context import ReviewContext
 from app.features.debug.analysis.evidence import EvidenceContext
+from app.features.debug.analysis.review_file import Baseline
 from app.features.debug.kicad.design import Design, Node, Part
-from app.features.debug.schemas import Calculation, DrcEntry, ErcEntry, LayoutFact, WiringFinding
+from app.features.debug.schemas import (
+    Calculation,
+    DrcEntry,
+    ErcEntry,
+    LayoutFact,
+    PinWarning,
+    ReviewFile,
+    WiringFinding,
+)
 
 logger = get_logger(__name__)
 
@@ -85,6 +98,12 @@ class FileRecorder:
     @property
     def path(self) -> Path:
         return self._path
+
+    @property
+    def failed(self) -> bool:
+        """Whether a line couldn't be written, for a caller that can't go on
+        without the record."""
+        return self._failed
 
     def append(self, kind: str, data: object) -> None:
         """Write one line; on any error log it (the first time only) and go on."""
@@ -169,8 +188,8 @@ def design_data(design: Design) -> dict[str, object]:
 
 def context_data(ctx: ReviewContext) -> dict[str, object]:
     """The ``context`` line: the user message, everything ``EvidenceContext``
-    holds, and the wiring findings and calculations ``diagram.miswired_pins``
-    reads."""
+    holds, the wiring findings and calculations ``diagram.miswired_pins``
+    reads, and the pin warnings ``keys.build`` reads."""
     ev = ctx.evidence
     return {
         "user": ctx.user,
@@ -186,6 +205,7 @@ def context_data(ctx: ReviewContext) -> dict[str, object]:
         # Only whether a board was sent: the run never records its copper.
         "board_sent": ev.board_sent,
         "wiring": ctx.table.findings,
+        "pin_warnings": ctx.table.warnings,
         "calculations": ctx.calculations,
     }
 
@@ -200,12 +220,14 @@ def design_from(data: Mapping[str, Any]) -> Design:
 
 @dataclass(frozen=True)
 class Recorded:
-    """What a ``context`` line gives back: the evidence check's input, and
-    the wiring findings and calculations the diagrams read."""
+    """What a ``context`` line gives back: the evidence check's input, the
+    wiring findings and calculations the diagrams read, and the pin warnings
+    the keys read."""
 
     evidence: EvidenceContext
     findings: list[WiringFinding]
     calculations: list[Calculation]
+    warnings: list[PinWarning]
 
 
 def evidence_context(data: Mapping[str, Any]) -> Recorded:
@@ -231,6 +253,21 @@ def evidence_context(data: Mapping[str, Any]) -> Recorded:
         ),
         findings=[WiringFinding.model_validate(w) for w in data["wiring"]],
         calculations=[Calculation.model_validate(c) for c in data["calculations"]],
+        # Runs recorded before plan 015 have no pin warnings here.
+        warnings=[PinWarning.model_validate(w) for w in data.get("pin_warnings", [])],
+    )
+
+
+def baseline_data(baseline: Baseline) -> dict[str, object]:
+    """The ``baseline`` line: the review file, or why there is none."""
+    return {"file": baseline.file, "note": baseline.note}
+
+
+def baseline_from(data: Mapping[str, Any]) -> Baseline:
+    """The baseline ``baseline_data`` wrote."""
+    file = data["file"]
+    return Baseline(
+        file=ReviewFile.model_validate(file) if file is not None else None, note=data["note"]
     )
 
 

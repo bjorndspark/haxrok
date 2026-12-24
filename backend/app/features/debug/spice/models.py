@@ -342,6 +342,23 @@ class SpiceModelFinder(Protocol):
     ) -> list[SpiceModelStatus]: ...
 
 
+class NoSpiceModels:
+    """Looks nothing up and touches no network, for a review that runs no
+    simulation."""
+
+    async def find(
+        self,
+        parts: Sequence[Part],
+        datasheets: Sequence[DatasheetStatus],
+        files: dict[str, bytes],
+        root: str,
+    ) -> list[SpiceModelStatus]:
+        return [
+            SpiceModelStatus(ref=p.ref, value=p.value, status="skipped", reason="not looked up")
+            for p in parts
+        ]
+
+
 class SpiceModels:
     """Finds and classifies each part's SPICE model; see the module docstring."""
 

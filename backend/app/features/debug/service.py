@@ -19,6 +19,8 @@ The model is called twice (see ``prompt``): a free-text diagnosis, then a
 conversion of it into the structured answer. ``ask`` answers a question
 about one simulation afterwards, ``ask_result`` a follow-up about the run;
 ``rerun`` re-runs an RC simulation with the user's R and C (a what-if).
+``prepare_review`` is phase 1 for a coding agent, which writes the answer in
+place of the two calls; ``analysis.answer`` checks that answer.
 The kicad and ngspice runners, the datasheet finder and reader, the
 model calls and the run's recorder (``record``) are passed in, so tests
 fake them.
@@ -40,7 +42,7 @@ from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.circuit.calculations.rc import RcLine
 from app.features.debug.datasheets import regulator
-from app.features.debug.datasheets.datasheet import DatasheetFinder
+from app.features.debug.datasheets.datasheet import DatasheetFinder, NoDatasheets
 from app.features.debug.datasheets.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.board import Board
 from app.features.debug.kicad.board import parse as parse_board
@@ -78,7 +80,7 @@ from app.features.debug.schemas import (
     Symptom,
 )
 from app.features.debug.spice import convert, rc
-from app.features.debug.spice.models import SpiceModelFinder
+from app.features.debug.spice.models import NoSpiceModels, SpiceModelFinder
 from app.features.debug.spice.regulators.cut import regulator_of
 from app.features.debug.spice.regulators.run import simulate as simulate_regulators
 from app.features.debug.spice.runner import ModelRunner, SpiceLoader, SpiceRunner
@@ -281,6 +283,25 @@ def _input(prepared: Prepared) -> dict[str, object]:
         "battery": list(prepared.battery) if prepared.battery else None,
         "files": record.file_digests(prepared.upload),
     }
+
+
+async def prepare_review(
+    files: list[tuple[str, bytes]], kicad: KicadRunner, recorder: record.Recorder
+) -> context.ReviewContext:
+    """A review's input for a coding agent (``scripts/agent/review.sh``):
+    what ``stream`` would send the model, with no datasheet read and no
+    simulation, recorded as ``stream`` records it. The baseline is recorded
+    too, for ``answer.check``, which runs in another process."""
+    prepared = await prepare(
+        files, "", [], kicad, NoDatasheets(), NoSpiceModels(), "review", analyses=()
+    )
+    recorder.append("input", _input(prepared))
+    summary = prepared.summary.model_copy(update={"run_id": recorder.run_id})
+    recorder.append("event", {"event": "design_summary", "data": summary})
+    ctx = review_context(prepared, DatasheetReading())
+    recorder.append("context", record.context_data(ctx))
+    recorder.append("baseline", record.baseline_data(prepared.baseline))
+    return ctx
 
 
 async def _stream(

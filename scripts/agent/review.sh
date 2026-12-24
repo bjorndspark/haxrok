@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+#
+# review.sh — prepare a pre-fab review for a coding agent, and check its answer.
+#
+# Usage:
+#   ./scripts/agent/review.sh prepare <project folder> [--pcb]
+#   ./scripts/agent/review.sh check <run id> <answer.json>
+#
+# prepare: reads the KiCad project and writes data/agent/<run id>/ in this
+#   repo: instructions.md, input.md and schema.json. --pcb also reads the
+#   project's .kicad_pcb.
+# check: checks the answer against the prepared input and prints each claim's
+#   label. Exits 2 when the answer doesn't fit schema.json.
+#
+# The backend container must be up (make up). The files go to the container
+# as a tar on stdin, and no copy of the project stays in data/. No command
+# here calls a model (backend/scripts/review.py).
+#
+set -euo pipefail
+
+REPO="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+usage() {
+  echo "usage: review.sh prepare <project folder> [--pcb]" >&2
+  echo "       review.sh check <run id> <answer.json>" >&2
+  exit 2
+}
+
+# --user keeps data/agent/ and the run record host-owned; LOG_FILE= leaves the
+# server's log alone.
+in_container() {
+  docker compose --project-directory "$REPO" exec -T \
+    --user "$(id -u):$(id -g)" -e LOG_FILE= \
+    backend .venv/bin/python /app/scripts/review.py "$@"
+}
+
+# The files the web page sends, in FILES: sentFiles and runFiles in
+# frontend/src/features/debug/files.ts hold the same rule. Shell can't share
+# that code, so a change to what leaves the project folder goes in both.
+FILES=()
+pick_files() {
+  local pcb="$1" path pro="" roots=()
+  while IFS= read -r -d '' path; do
+    [[ -f "$path" ]] || continue # a link to nothing, or to a folder
+    FILES+=("$path")
+    [[ -z "$pro" && "$path" == *.kicad_pro ]] && pro="$path"
+    [[ "$path" == *.kicad_sch ]] && roots+=("$path")
+  done < <(find . \( -name '*-backups' -o -name .history \) -prune -o \
+    \( -type f -o -type l \) \( -iname '*.kicad_pro' -o -iname '*.kicad_sch' \) -print0)
+  if [[ ${#FILES[@]} -eq 0 ]]; then
+    echo "error: no .kicad_pro or .kicad_sch file in $PWD" >&2
+    exit 2
+  fi
+  if [[ -n "$pro" ]]; then
+    [[ -f "${pro%.kicad_pro}.review.json" ]] && FILES+=("${pro%.kicad_pro}.review.json")
+    roots=("$pro")
+  fi
+  [[ "$pcb" == yes ]] || return 0
+  # The + form: bash 3.2 (macOS) calls an empty array unset.
+  for path in ${roots[@]+"${roots[@]}"}; do
+    [[ -f "${path%.kicad_*}.kicad_pcb" ]] && FILES+=("${path%.kicad_*}.kicad_pcb")
+  done
+  return 0
+}
+
+case "${1:-}" in
+  prepare)
+    [[ $# -eq 2 || ($# -eq 3 && "$3" == --pcb) ]] || usage
+    [[ -d "$2" ]] || { echo "error: no folder $2" >&2; exit 2; }
+    # CDPATH= : an exported CDPATH could pick another folder of the same name.
+    CDPATH='' cd -- "$2"
+    pick_files "$([[ $# -eq 3 ]] && echo yes || echo no)"
+    # COPYFILE_DISABLE: macOS tar adds a ._ file beside each file without it.
+    # -h: a sheet that is a link goes as the file it names.
+    COPYFILE_DISABLE=1 tar -chf - "${FILES[@]}" | in_container prepare
+    ;;
+  check)
+    [[ $# -eq 3 ]] || usage
+    [[ -f "$3" ]] || { echo "error: no file $3" >&2; exit 2; }
+    in_container check "$2" <"$3"
+    ;;
+  *) usage ;;
+esac

@@ -664,7 +664,9 @@ model read and its answer is checked against, each model answer and every
 SSE event as sent, then each follow-up question and its answer (the
 browser sends the run id it got in the design summary). `make replay
 run=<id>` checks the recorded answer again with the current evidence
-check, with no model call.
+check, with no model call. A review a coding agent answers
+(`scripts/agent/review.sh`) is recorded the same way, and its prompts, input
+and answer schema are files in `data/agent/<run id>/` (`DEBUG_AGENT_DIR`).
 Records are kept until deleted by hand, like `data/datasheets/`.
 
 **Why:** before this a run's state was spread over the SSE stream, the

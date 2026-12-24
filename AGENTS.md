@@ -42,6 +42,7 @@ backend/app/
 backend/tests/           # fake the gateway
   test_structure.py      # the debug folders' layer order, and the limits
   debug/<path>/test_<module>.py  # mirrors features/debug/<path>/<module>.py
+  scripts/test_<script>.py       # mirrors backend/scripts/<script>.py
 frontend/src/
   app/                   # shell: routes, providers, index.css
   features/<name>/       # index.ts is the public API; internals are private
@@ -140,6 +141,11 @@ frontend/src/
 - `make replay run=<id>` — re-check a recorded run (`data/runs/<id>.jsonl`)
   with the current evidence check and diagrams, no model call; prints the
   claims, problems and diagrams that changed (`backend/scripts/replay.py`)
+- `./scripts/agent/review.sh prepare <project folder> [--pcb]` — write a
+  pre-fab review's prompts, input and answer schema to `data/agent/<run id>/`
+  for a coding agent, no model call; `./scripts/agent/review.sh check <run id>
+  <answer.json>` checks the agent's answer and prints each claim's label
+  (`backend/scripts/review.py`)
 - `make docs` — regenerate `docs/architecture/api/routes.md` from the route
   table; run after changing routes
 - CI runs the same checks on GitHub Actions (`.github/workflows/`) on pushes
@@ -200,4 +206,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/015-review-from-an-agent.md`: step 1.
+1. `docs/plans/001-100/015-review-from-an-agent.md`: step 2.

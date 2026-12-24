@@ -197,6 +197,17 @@ class DatasheetFinder(Protocol):
     async def find(self, parts: Sequence[Part]) -> list[DatasheetStatus]: ...
 
 
+class NoDatasheets:
+    """Looks nothing up and touches no network, for a review that reads no
+    datasheet."""
+
+    async def find(self, parts: Sequence[Part]) -> list[DatasheetStatus]:
+        return [
+            DatasheetStatus(ref=p.ref, value=p.value, status="skipped", reason="not looked up")
+            for p in parts
+        ]
+
+
 class Datasheets:
     """Finds each part's datasheet PDF; see the module docstring."""
 

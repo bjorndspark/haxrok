@@ -42,7 +42,8 @@ function isBackupPath(path: string): boolean {
 
 /** The live project's schematic files, its review file and its board; other
  *  review files and boards (another project's, a renamed copy) stay on the
- *  machine. */
+ *  machine. `scripts/agent/review.sh` picks the files a coding agent's review
+ *  reads by the same rule: change both. */
 export function sentFiles(files: ProjectFile[]): ProjectFile[] {
   const live = files.filter((f) => isWanted(f.path) && !isBackupPath(f.path))
   const review = reviewFilePath(live)

@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-24 | proposed | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-24 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -36,7 +36,7 @@ Four constraints shape the plan:
 
 | Step | What | |
 |---|---|---|
-| 1 | A command prepares a review and checks an answer, with no model call | proposed |
+| 1 | A command prepares a review and checks an answer, with no model call | done |
 | 2 | The skill `review-board` runs a review in Claude Code | proposed |
 | 3 | The agent reads the datasheets | proposed |
 | 4 | An agent's reviews are scored against the baseline | proposed |
@@ -58,7 +58,7 @@ Decided (2026-12-24):
 - Review mode first, because `make eval-score` has a baseline for review
   mode only.
 
-## 1. A command prepares a review and checks an answer, with no model call: proposed
+## 1. A command prepares a review and checks an answer, with no model call: done
 
 - `scripts/agent/review.sh prepare <project folder>` runs on the host. The
   script sends the project's files to the backend container as a tar on
@@ -88,10 +88,50 @@ Decided (2026-12-24):
   need moves to a shared function first, in its own commit, with no change
   in behaviour.
 
-**Checks:** a test for `prepare` and `check` with a fake `KicadRunner`, and
-one that fails if either command calls `app/core/ai/`. By hand: `prepare` on
-a real project gives the same `context` line as a web review of the same
-files with no datasheet found.
+Decided (2026-12-24), defaults taken in loop:
+
+- `prepare` looks up no datasheet and no SPICE model (`NoDatasheets`,
+  `NoSpiceModels`), so `prepare` touches no network. Step 3 brings the
+  datasheets in.
+- `check` also records the finding keys and the `review_diff` event, as a web
+  review does. The baseline has to outlive `prepare`, so `prepare` records a
+  `baseline` line, and every run's `context` line now holds `pin_warnings`.
+- `check` accepts only a run `prepare` started, so a web review's record can't
+  change. An agent's answer has `by` in its `model` line in place of seconds.
+- The upload limits moved to `kicad.project.check_upload_size`, which the web
+  page and `prepare` both call. The rule for which files leave the project
+  folder stays a copy in `review.sh`: shell can't share the TypeScript in
+  `files.ts`. A comment in each names the other.
+- `prepare` writes its files from `service.prepare_review`, which calls
+  `service.prepare` and `service.review_context`.
+
+Proposed: `check` prints which issues are unchanged or accepted since the last
+review. The `review_diff` event records both, and `check` prints neither.
+
+Proposed: a test that holds `review.sh` and `files.ts` to the same files. The
+backend container mounts neither, so the rule was only tried by hand.
+
+**Checks:** `backend/tests/scripts/test_review.py` (11 tests, with a fake
+`KicadRunner`) failed on the missing script before the build and passes after.
+The tests fail when `check` is made to call `complete_text`, tried on a copy of
+the backend. By hand: KiCad's `ecc83-pp` demo through `prepare` and through a
+web review with no datasheet found gave identical `context` lines. The web
+review ran on a second server with the new code, because the running dev server
+hadn't reloaded since 07:56 UTC. `review.sh` sent the right files from a folder
+with backups, another project's board, links and no `.kicad_pro`, in bash 3.2
+and 5.3. On `rp-micro-no-fault`, `check` downgraded a claim about a pin that
+isn't there, a malformed answer exited 2 with its fields named, and `make
+replay` reported no change. All lint and test targets passed (600 backend, 68
+frontend), each started on its own because `make` 3.81 lacks `--output-sync`. Copies:
+`grep` for `-backups` found `files.ts:40` and `review.sh`, the copy above;
+`context.build(` found `service.py` and `evals/app_prompts.py:117`, whose input
+is an eval case; `debug_analysis` found `service.py` and `answer.py`, whose
+`model` lines differ. Names: `grep` for `class No` found `NoRecorder`, the
+pattern the new finders follow. Bugs found: Round 1 (`claude`, Opus,
+`/code-review medium` on this step's two commits) had three findings, all
+fixed: both commands exited 0 when the record couldn't be written; `review.sh`
+skipped linked files; an exported `CDPATH` could pick another folder. No review
+saw those fixes.
 
 ## 2. The skill `review-board` runs a review in Claude Code: proposed
 
