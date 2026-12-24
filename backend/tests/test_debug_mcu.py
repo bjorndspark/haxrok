@@ -241,6 +241,7 @@ def test_a_cap_the_internal_pull_up_cant_charge_in_the_hold_time_is_flagged():
     assert "internal pull-up (45 kΩ)" in found.text and "C5 (100 nF) to GND" in found.text
     assert "τ = 4.5 ms" in found.text and "VIH (0.75 × VDD) 6.24 ms after EN" in found.text
     assert "a pull-up under 41.7 kΩ to the supply, or shrink C5 to under 48.1 nF" in found.text
+    assert "C5 starts from GND when EN rises, however long EN is held low" in found.text
     assert "May fail" not in found.text
 
 
@@ -256,6 +257,7 @@ def test_a_weak_external_pull_up_is_listed_not_flagged():
     assert "and R1 (100 kΩ)" in found.text
     assert "stronger pull-ups (21.6 kΩ in all, with the internal one)" in found.text
     assert "May fail, not verified: R1 runs from the rail before EN rises" in found.text
+    assert "however long EN is held low" not in found.text
 
 
 def test_no_cap_or_no_numbers_give_no_rc_calculation():

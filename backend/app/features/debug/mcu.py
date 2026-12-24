@@ -329,6 +329,16 @@ def _rc(
     )
     c_max = format_farads(_round3(timing.hold_s / (r_all * per_tau)))
     smaller = f"shrink {caps[0]} to under {c_max}" if len(caps) == 1 else f"under {c_max} in all"
+    # With the internal pull alone, say why a long EN delay (an RC, a supervisor)
+    # doesn't save it: the model otherwise argues the cap charges during reset.
+    alone = (
+        ""
+        if pulls
+        else f" The internal pull is off while EN is low (the chip is powered down), so "
+        f"{' and '.join(caps)} start{'s' if len(caps) == 1 else ''} from {other} when EN "
+        "rises, however long EN is held low: a slow EN RC or a reset supervisor doesn't "
+        "help, and every cold power-up hits it."
+    )
     if pulls:
         unsure = (
             f"{', '.join(pulls)} run{'s' if len(pulls) == 1 else ''} from the rail before EN "
@@ -346,7 +356,7 @@ def _rc(
         f"is a strapping pin brought {want} by {by}, and {held} to {other} holds it "
         f"{low_high} until then: τ = {format_seconds(tau)}, so it reaches {vth} "
         f"{format_seconds(t)} after EN rises, past the {format_seconds(timing.hold_s)} "
-        "hold time in which the chip latches it.",
+        f"hold time in which the chip latches it.{alone}",
         f"It must be {want} at reset for the normal boot from flash; add {stronger}, or {smaller}.",
         unsure=unsure,
         value=round(t * 1e3, 3),
