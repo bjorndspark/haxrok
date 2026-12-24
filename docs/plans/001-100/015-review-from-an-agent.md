@@ -37,7 +37,7 @@ Four constraints shape the plan:
 | Step | What | |
 |---|---|---|
 | 1 | A command prepares a review and checks an answer, with no model call | done |
-| 2 | The skill `review-board` runs a review in Claude Code | proposed |
+| 2 | The skill `review-board` runs a review in Claude Code | done |
 | 3 | The agent reads the datasheets | proposed |
 | 4 | An agent's reviews are scored against the baseline | proposed |
 | 5 | The skill works in Codex and opencode | proposed |
@@ -133,7 +133,7 @@ fixed: both commands exited 0 when the record couldn't be written; `review.sh`
 skipped linked files; an exported `CDPATH` could pick another folder. No review
 saw those fixes.
 
-## 2. The skill `review-board` runs a review in Claude Code: proposed
+## 2. The skill `review-board` runs a review in Claude Code: done
 
 - `skills/review-board/SKILL.md` holds the skill.
   `.agents/skills/review-board` and `.claude/skills/review-board` are links
@@ -158,8 +158,39 @@ report, and `rp-micro-no-fault` as the unmodified board. The answers to both
 are in the repo, so the two reviews show that the skill works, not how
 accurate the agent is; step 4 measures accuracy.
 
-**Checks:** one review of a real project in Claude Code from start to
-report, and one of an unmodified board, read by hand for invented issues.
+Decided (2026-12-24), defaults taken in loop:
+
+- The skill tells the user which provider gets the schematic and goes on. The
+  skill doesn't wait for an answer, because the user asked for the review.
+- The agent saves part 1 of `instructions.md` as `review.md` before it writes
+  `answer.json`, so the review stays two steps, as the web page's two model
+  calls are.
+- The agent reads the prepared input only, never the project's own files,
+  `evals/` or an earlier run's folder.
+- The report says what a claim is based on, never that `check` confirmed it, as
+  "Evidence labels are checked references, not verified conclusions" says.
+- The reviewer ran through the `/code-review` skill, which starts its own
+  agent, because the settings deny the `Agent` tool.
+
+**Checks:** both links to `SKILL.md` were missing before the step and resolve
+after it (`grep -x 'name: review-board'` through each). Each review below ran in
+a new `claude -p` session (Claude Code 2.1.358, `claude-opus-5-6`, auto mode),
+on a copy of the KiCad files without the case's answer; the folder names still
+gave the case away. `rp-micro-ldo-en`: the planted fault came first as
+`will_fail`, 11 claims, 0 downgraded, 65 s. `rp-micro-no-fault`: one issue, the
+missing USB ESD part, `improve`, which `judged.md` calls real; no invented
+issue, 3 claims, 0 downgraded, 56 s. Correction rounds, on an answer with three
+bad claims put in: the session added the missing citation, dropped the claim the
+input contradicts, and left the recalled fact downgraded. After the review
+round's fixes, `rp-micro-ldo-en` ran again with the same first issue, and
+KiCad's `ecc83-pp` demo with the PCB asked for used `--pcb` and reported the
+DRC. Not tried: a board whose DRC is skipped, and `make up` not running. All
+lint and test targets passed (600 backend, 68 frontend). Copies: no code added.
+Names: `grep` for `review-board` found only the skill, its docs and this plan;
+`skills/` has no siblings. Bugs found: Round 1 (`claude`, Opus,
+`/code-review medium`) had two findings, both fixed: the report said `check`
+"confirmed" claims; a review with `--pcb` could leave out that DRC was skipped or
+no board was read. No review saw those fixes.
 
 ## 3. The agent reads the datasheets: proposed
 

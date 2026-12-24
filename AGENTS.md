@@ -47,6 +47,8 @@ frontend/src/
   app/                   # shell: routes, providers, index.css
   features/<name>/       # index.ts is the public API; internals are private
   shared/                # ui/, api client, lib/ — used BY features, never the reverse
+skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
+                         # `.agents/skills/<name>` link here
 ```
 
 ## Rules
@@ -145,7 +147,8 @@ frontend/src/
   pre-fab review's prompts, input and answer schema to `data/agent/<run id>/`
   for a coding agent, no model call; `./scripts/agent/review.sh check <run id>
   <answer.json>` checks the agent's answer and prints each claim's label
-  (`backend/scripts/review.py`)
+  (`backend/scripts/review.py`). The skill `review-board`
+  (`skills/review-board/SKILL.md`) runs both and writes the answer between
 - `make docs` — regenerate `docs/architecture/api/routes.md` from the route
   table; run after changing routes
 - CI runs the same checks on GitHub Actions (`.github/workflows/`) on pushes
@@ -206,4 +209,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/015-review-from-an-agent.md`: step 2.
+1. `docs/plans/001-100/015-review-from-an-agent.md`: step 3.

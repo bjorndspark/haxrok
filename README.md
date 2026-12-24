@@ -115,6 +115,25 @@ and the accepted issues. The server keeps none of it.
    pins changes.
 5. Save the review file again to move the comparison on to this review.
 
+### Reviewing from a coding agent
+
+A coding agent can write a pre-fab review in place of the model behind
+`AI_BASE_URL`. The skill `review-board` (`skills/review-board/SKILL.md`)
+holds the order of the work, and has been tried in Claude Code.
+
+1. Start the app with `make up`.
+2. Open Claude Code in this repo and run
+   `/review-board <project folder>`. The folder is the one with the
+   `.kicad_pro`, anywhere on the machine.
+3. Claude Code runs `./scripts/agent/review.sh`, which parses the project
+   and checks the references each claim cites, then reports the issues. The
+   prepared input and the answer stay in `data/agent/<run id>/`.
+
+**Who gets the schematic:** the coding agent's model provider (Anthropic,
+for Claude Code by default) gets the project's parts, nets and notes.
+`AI_BASE_URL` gets nothing. The agent reads the PCB only when you ask for it
+(`--pcb`). The skill looks up no datasheets and runs no simulations.
+
 ### How the app uses the model
 
 Every model call is a chat completion with `AI_CHAT_MODEL` (Meta's
@@ -212,6 +231,7 @@ frontend/src/
   features/          # index.ts is each feature's public API
   shared/            # ui/, api client, lib/
 evals/               # known-bug cases and the go/no-go harness
+skills/              # skills for coding agents
 ```
 
 ## Commands
