@@ -144,11 +144,16 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
   with the current evidence check and diagrams, no model call; prints the
   claims, problems and diagrams that changed (`backend/scripts/replay.py`)
 - `./scripts/agent/review.sh prepare <project folder> [--pcb]` — write a
-  pre-fab review's prompts, input and answer schema to `data/agent/<run id>/`
-  for a coding agent, no model call; `./scripts/agent/review.sh check <run id>
-  <answer.json>` checks the agent's answer and prints each claim's label
-  (`backend/scripts/review.py`). The skill `review-board`
-  (`skills/review-board/SKILL.md`) runs both and writes the answer between
+  pre-fab review's prompts, input, answer schema and datasheets to
+  `data/agent/<run id>/` for a coding agent, no model call;
+  `./scripts/agent/review.sh facts <run id> <ref> <facts.json>` checks and
+  records the facts the agent read from one datasheet;
+  `./scripts/agent/review.sh context <run id> <project folder> [--pcb]`
+  writes the input again with those facts;
+  `./scripts/agent/review.sh check <run id> <answer.json>` checks the agent's
+  answer and prints each claim's label (`backend/scripts/review.py`). The
+  skill `review-board` (`skills/review-board/SKILL.md`) runs all four and
+  writes the facts and the answer between
 - `make docs` — regenerate `docs/architecture/api/routes.md` from the route
   table; run after changing routes
 - CI runs the same checks on GitHub Actions (`.github/workflows/`) on pushes
@@ -209,4 +214,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/015-review-from-an-agent.md`: step 3.
+1. `docs/plans/001-100/015-review-from-an-agent.md`: step 4.

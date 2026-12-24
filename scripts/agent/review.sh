@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 #
-# review.sh — prepare a pre-fab review for a coding agent, and check its answer.
+# review.sh — prepare a pre-fab review for a coding agent, and check what it wrote.
 #
 # Usage:
 #   ./scripts/agent/review.sh prepare <project folder> [--pcb]
+#   ./scripts/agent/review.sh facts <run id> <ref> <facts.json>
+#   ./scripts/agent/review.sh context <run id> <project folder> [--pcb]
 #   ./scripts/agent/review.sh check <run id> <answer.json>
 #
 # prepare: reads the KiCad project and writes data/agent/<run id>/ in this
 #   repo: instructions.md, input.md and schema.json. --pcb also reads the
-#   project's .kicad_pcb.
+#   project's .kicad_pcb. Each IC's datasheet is looked up at the schematic's
+#   URL, then at LCSC, and its text goes to datasheets/ in that folder.
+# facts: checks the facts read from one IC's datasheet and records them.
+#   Exits 2 when they don't fit datasheets/schema.json.
+# context: writes input.md again with the recorded facts. Takes the same
+#   project folder, and --pcb when prepare had it; exits 2 when the files
+#   aren't the ones prepare read.
 # check: checks the answer against the prepared input and prints each claim's
 #   label. Exits 2 when the answer doesn't fit schema.json.
 #
@@ -22,6 +30,8 @@ REPO="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 usage() {
   echo "usage: review.sh prepare <project folder> [--pcb]" >&2
+  echo "       review.sh facts <run id> <ref> <facts.json>" >&2
+  echo "       review.sh context <run id> <project folder> [--pcb]" >&2
   echo "       review.sh check <run id> <answer.json>" >&2
   exit 2
 }
@@ -63,16 +73,33 @@ pick_files() {
   return 0
 }
 
+# send_project <project folder> <--pcb or nothing> <review.py command>...
+send_project() {
+  local folder="$1" pcb="$2"
+  shift 2
+  [[ -z "$pcb" || "$pcb" == --pcb ]] || usage
+  [[ -d "$folder" ]] || { echo "error: no folder $folder" >&2; exit 2; }
+  # CDPATH= : an exported CDPATH could pick another folder of the same name.
+  CDPATH='' cd -- "$folder"
+  pick_files "$([[ -n "$pcb" ]] && echo yes || echo no)"
+  # COPYFILE_DISABLE: macOS tar adds a ._ file beside each file without it.
+  # -h: a sheet that is a link goes as the file it names.
+  COPYFILE_DISABLE=1 tar -chf - "${FILES[@]}" | in_container "$@"
+}
+
 case "${1:-}" in
   prepare)
-    [[ $# -eq 2 || ($# -eq 3 && "$3" == --pcb) ]] || usage
-    [[ -d "$2" ]] || { echo "error: no folder $2" >&2; exit 2; }
-    # CDPATH= : an exported CDPATH could pick another folder of the same name.
-    CDPATH='' cd -- "$2"
-    pick_files "$([[ $# -eq 3 ]] && echo yes || echo no)"
-    # COPYFILE_DISABLE: macOS tar adds a ._ file beside each file without it.
-    # -h: a sheet that is a link goes as the file it names.
-    COPYFILE_DISABLE=1 tar -chf - "${FILES[@]}" | in_container prepare
+    [[ $# -eq 2 || $# -eq 3 ]] || usage
+    send_project "$2" "${3:-}" prepare
+    ;;
+  facts)
+    [[ $# -eq 4 ]] || usage
+    [[ -f "$4" ]] || { echo "error: no file $4" >&2; exit 2; }
+    in_container facts "$2" "$3" <"$4"
+    ;;
+  context)
+    [[ $# -eq 3 || $# -eq 4 ]] || usage
+    send_project "$3" "${4:-}" context "$2"
     ;;
   check)
     [[ $# -eq 3 ]] || usage

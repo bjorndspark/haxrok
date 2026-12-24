@@ -34,6 +34,8 @@ user names none, ask which folder to review.
 1. **Say who gets the schematic.** Before you run anything, tell the user that
    the project's parts, nets and notes go to the provider of the model you run
    on, and name the provider. If you can't tell which provider it is, say so.
+   Tell the user too that `prepare` downloads each IC's datasheet from the URL
+   in the schematic, or looks up the IC's part number at LCSC.
 
 2. **Prepare.** Run:
 
@@ -42,23 +44,53 @@ user names none, ask which folder to review.
    ```
 
    Add `--pcb` only when the user asked for the PCB to be reviewed too. The
-   command prints the run id and the three files it wrote to
-   `data/agent/<run id>/`. If the command says the backend isn't running, tell
+   command prints the run id, the three files it wrote to
+   `data/agent/<run id>/`, the datasheets to read, and why any other IC has no
+   datasheet. If the command says the backend isn't running, tell
    the user to start it with `make up`, and stop. On any other error, show the
    error and stop.
 
-3. **Read the three files**, each one to its end: `instructions.md`,
+3. **Read the datasheets.** Skip this step when `prepare` listed none. Read
+   `instructions.md` and `schema.json` in `data/agent/<run id>/datasheets/`.
+   Then, for each datasheet `prepare` listed, one datasheet at a time:
+   - read the datasheet's file to its end, in parts when it is long;
+   - follow the datasheets' `instructions.md`, and save the JSON object as
+     `data/agent/<run id>/datasheets/<ref>.facts.json`. Copy each fact from the
+     page you cite; never fill one in from memory;
+   - run:
+
+     ```sh
+     ./scripts/agent/review.sh facts <run id> '<ref>' 'data/agent/<run id>/datasheets/<ref>.facts.json'
+     ```
+
+     The command drops a fact on a page that wasn't in the file, or about a pin
+     the board's part doesn't have, and prints how many facts it kept and each
+     fact it kept only in part. When it dropped or changed some, look for the wrong page or pin number, correct it from the
+     datasheet and run `facts` again, once. When the object doesn't fit
+     `schema.json`, the command names the fields: fix those fields and run
+     `facts` again.
+
+   After the last datasheet, write `input.md` again with the facts:
+
+   ```sh
+   ./scripts/agent/review.sh context <run id> <project folder>
+   ```
+
+   Add `--pcb` when `prepare` had `--pcb`. If the command says the project's
+   files changed, tell the user, and start again from `prepare`.
+
+4. **Read the three files**, each one to its end: `instructions.md`,
    `input.md` and `schema.json`.
 
-4. **Write the review.** Follow part 1 of `instructions.md`, and save the
+5. **Write the review.** Follow part 1 of `instructions.md`, and save the
    review as `data/agent/<run id>/review.md`. Finish the review before you
    start the answer: tracing the circuit and filling in fields at the same time
    misses real faults.
 
-5. **Write the answer.** Follow part 2 of `instructions.md`, and save the JSON
+6. **Write the answer.** Follow part 2 of `instructions.md`, and save the JSON
    object as `data/agent/<run id>/answer.json`.
 
-6. **Check.** Run:
+7. **Check.** Run:
 
    ```sh
    ./scripts/agent/review.sh check <run id> data/agent/<run id>/answer.json
@@ -68,7 +100,7 @@ user names none, ask which folder to review.
    the answer doesn't fit `schema.json`, the command names the fields: fix
    those fields and run `check` again.
 
-7. **Correct the downgraded claims**, then run `check` again. Do at most three
+8. **Correct the downgraded claims**, then run `check` again. Do at most three
    rounds of corrections, and stop earlier when nothing is left to correct. For
    each downgraded claim, go back to `input.md`:
    - the input supports the claim, and the citation was wrong or missing: fix
@@ -77,15 +109,16 @@ user names none, ask which folder to review.
      issue that rested on it;
    - the input doesn't settle the claim: leave the claim downgraded.
 
-8. **Report**, in the user's language, from the last `check`:
+9. **Report**, in the user's language, from the last `check`:
    - the issues, most severe first: what goes wrong on the built board, the
      pins and nets, the fix, and how to settle the issue before ordering;
    - for each issue, what its claims are based on ("based on your schematic",
      "based on the ERC report", and so on by label), and which claims rest on
      your own knowledge or stayed downgraded;
    - the open questions;
-   - what the review didn't cover: `prepare` looks up no datasheets and runs
-     no simulations, and reads the PCB only with `--pcb`. With `--pcb`, look for
+   - what the review didn't cover: each IC with no datasheet or no facts, and
+     why, as `prepare` and `context` printed it; simulations, which this review
+     never runs; and the PCB, which `prepare` reads only with `--pcb`. With `--pcb`, look for
      `KiCad DRC:` in `input.md`: if it is missing, no board was read; if a
      `(not run: …)` line follows it, DRC was skipped for the reason given. Say
      either one near the top of the report;

@@ -38,7 +38,7 @@ Four constraints shape the plan:
 |---|---|---|
 | 1 | A command prepares a review and checks an answer, with no model call | done |
 | 2 | The skill `review-board` runs a review in Claude Code | done |
-| 3 | The agent reads the datasheets | proposed |
+| 3 | The agent reads the datasheets | done |
 | 4 | An agent's reviews are scored against the baseline | proposed |
 | 5 | The skill works in Codex and opencode | proposed |
 | 6 | The agent runs the simulations | later |
@@ -192,7 +192,7 @@ Names: `grep` for `review-board` found only the skill, its docs and this plan;
 "confirmed" claims; a review with `--pcb` could leave out that DRC was skipped or
 no board was read. No review saw those fixes.
 
-## 3. The agent reads the datasheets: proposed
+## 3. The agent reads the datasheets: done
 
 Without the datasheets' facts the review falls back to the hand-written pin
 table, and the typical-application and limit checks have nothing to check.
@@ -217,8 +217,50 @@ built again. The command that builds the context again takes the run id and
 the project folder, and refuses files whose digests differ from the ones in
 the run record. No copy of the project stays in `data/`.
 
-**Checks:** a test that an invented page and an unknown pin are dropped. By
-hand: the facts of one regulator against its PDF.
+Decided (2026-12-25), defaults taken in loop:
+
+- The command that builds the context again is `scripts/agent/review.sh context
+  <run id> <project folder> [--pcb]`, after the record's `context` line. A
+  refusal names each file that changed, is new or is missing.
+- `prepare` writes the datasheets to `data/agent/<run id>/datasheets/`:
+  `instructions.md`, `schema.json` and one `<ref>.md` per datasheet. ICs that
+  share a datasheet share one file, as they share one model call on the web
+  page.
+- `context` runs with datasheets still unread, and names each IC without facts
+  and why, as the web page goes on when a datasheet can't be read.
+- The run record gets a `datasheet` line per datasheet (its pages and pins) and
+  a `datasheet_facts` line per `facts`. The last `facts` of a datasheet counts.
+- `FactReader`'s parts that `prepare` also needs moved to functions in
+  `datasheets/facts.py`, in their own commit, with no change in behaviour.
+- The reviewer ran through the `/code-review` skill, as in step 2.
+
+Proposed: on a Linux host the backend server runs as root and `prepare` as the
+user, so `prepare` can't write a `data/datasheets/` that the server created.
+`prepare` says so and exits 2. Sharing the folder between both users is left
+undone.
+
+**Checks:** `backend/tests/scripts/test_review.py` (23 tests) failed on the
+missing commands before the build and passes after; one test drops an invented
+page and an unknown pin, and another gets the same `context` line as a web
+review with the same facts. By hand: the RT9013 regulator (U3 of
+`rp-micro-ldo-en`), read in the building session, had 18 of 18 facts kept, and
+the facts from pages 2 to 4 matched the rendered PDF pages. The facts from
+pages 1 and 8 were compared with the extracted text only. `context` refused
+another board's files. All lint and test targets passed (612 backend, 68
+frontend). `Manual:` run `/review-board` on a board in a new session and see
+that it reads every datasheet before the review; the user looks. Not run: auto
+mode refused to start an unattended `claude -p` session, which step 4 needs too.
+Copies: `grep` for `build_datasheet_message(` and `facts.check(` found one
+caller each outside `facts.py`'s own, `facts.py:139` and `answer.py`. Names:
+`grep` for `class .*Sheet` and `class Prepared` found `Prepared`
+(`service.py:127`), which `PreparedReview` follows. Bugs found: Round 1
+(`claude`, Opus, `/code-review medium` on this step's two commits) had five
+findings. Four were fixed: `prepare` crashed when `data/datasheets/` couldn't
+be written; `make replay` read a context newer than the answer; `facts` didn't
+say when it removed a wrong pin or range from a kept fact; `context` counted an
+IC with no kept fact as having facts. One was skipped: a ref with shell
+characters never reaches the datasheets, because `design.is_ic` accepts only
+`U<n>` and `IC<n>`; a test now holds that. No review saw those fixes.
 
 ## 4. An agent's reviews are scored against the baseline: proposed
 

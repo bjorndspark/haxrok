@@ -12,9 +12,14 @@ roughly in the order a run writes them:
   be checked again without a model call;
 - ``baseline``: the project's review file as ``review_file.read`` read it,
   only in a run a coding agent answers (``service.prepare_review``);
+- ``datasheet``: one per datasheet a coding agent is to read, only in a run
+  a coding agent answers: the ICs that share it, the pages sent and the
+  board pins, or why it can't be read;
 - ``model``: one per model call: its name, which prompt, the answer, seconds.
   A coding agent's answer is a ``debug_analysis`` line with ``by`` in place of
-  seconds, one per ``answer.check``;
+  seconds, one per ``answer.check``. Its facts are ``datasheet_facts`` lines
+  with ``by`` and the ICs' ``refs``, one per ``answer.check_facts``; the web
+  page's reads of a datasheet are not recorded;
 - ``keys``: each finding's key and its pins' fingerprints (``keys.build``),
   just before the result event;
 - ``event``: each SSE event as sent, the result included;
@@ -173,6 +178,22 @@ def file_digests(files: Mapping[str, bytes]) -> list[dict[str, object]]:
         {"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         for name, data in sorted(files.items())
     ]
+
+
+def changed_files(recorded: Sequence[Mapping[str, Any]], files: Mapping[str, bytes]) -> list[str]:
+    """How ``files`` differ from the ones an ``input`` line recorded, one
+    phrase per file ("power.kicad_sch changed"); empty when they are the same."""
+    before = {f["name"]: f["sha256"] for f in recorded}
+    now = {f["name"]: f["sha256"] for f in file_digests(files)}
+    changes = []
+    for name in sorted({*before, *now}):
+        if name not in now:
+            changes.append(f"{name} is missing")
+        elif name not in before:
+            changes.append(f"{name} is new")
+        elif before[name] != now[name]:
+            changes.append(f"{name} changed")
+    return changes
 
 
 def design_data(design: Design) -> dict[str, object]:

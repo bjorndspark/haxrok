@@ -1,12 +1,15 @@
 """``scripts/review.py``, the container's side of ``scripts/agent/review.sh``:
-``prepare`` writes a review's input for a coding agent and ``check`` checks its
-answer. kicad-cli is faked, and a call to the model fails the test."""
+``prepare`` writes a review's input for a coding agent, ``facts`` checks what
+it read from a datasheet, ``context`` writes the input again with those facts
+and ``check`` checks its answer. kicad-cli and the datasheet lookup are faked,
+and a call to the model fails the test."""
 
 import asyncio
 import io
 import json
 import re
 import tarfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -15,8 +18,19 @@ from app.core.ai import cache, client
 from app.core.config import settings
 from app.features.debug import service
 from app.features.debug.analysis import prompt, record, replay
-from app.features.debug.schemas import Analysis, Claim
+from app.features.debug.datasheets.facts import FactReader
+from app.features.debug.datasheets.prompt import DATASHEET_FACTS
+from app.features.debug.kicad.design import Part
+from app.features.debug.schemas import (
+    Analysis,
+    Claim,
+    DatasheetFacts,
+    DatasheetStatus,
+    LimitFact,
+    PinFact,
+)
 from scripts import review
+from tests.debug import fakes
 from tests.debug.fakes import (
     FakeDatasheets,
     FakeKicad,
@@ -25,6 +39,7 @@ from tests.debug.fakes import (
     _diagnose,
     _files,
     _structure,
+    _tiny_pdf,
 )
 
 
@@ -45,6 +60,7 @@ def model_calls(monkeypatch):
     monkeypatch.setattr(client, "AsyncOpenAI", refuse("AsyncOpenAI"))
     monkeypatch.setattr(cache, "key", refuse("cache.key"))
     monkeypatch.setattr(cache, "get", refuse("cache.get"))
+    monkeypatch.setattr(cache, "put", refuse("cache.put"))
     yield calls
     assert calls == []
 
@@ -54,6 +70,7 @@ def folders(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "DEBUG_RUN_DIR", str(tmp_path / "runs"))
     monkeypatch.setattr(settings, "DEBUG_AGENT_DIR", str(tmp_path / "agent"))
     monkeypatch.setattr(review, "KicadCli", FakeKicad)
+    monkeypatch.setattr(review, "Datasheets", FakeDatasheets)
 
 
 def _tar(files: list[tuple[str, bytes]]) -> bytes:
@@ -219,3 +236,223 @@ def test_a_record_that_cant_be_written_fails_both_commands(monkeypatch, capsys):
     assert _run("prepare", stdin=_tar(_files())) == 2
     assert "couldn't write" in capsys.readouterr().err
     assert not (Path(settings.DEBUG_AGENT_DIR) / "20261224-000000-abcdef").exists()
+
+
+# --- the datasheets ---------------------------------------------------------------------
+
+
+class OneDatasheet:
+    """Finds U2's datasheet, a PDF with text on pages 1 and 3 only."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    async def find(self, parts: Sequence[Part]) -> list[DatasheetStatus]:
+        return [
+            DatasheetStatus(
+                ref=p.ref,
+                value=p.value,
+                status="found",
+                url="https://example.com/u2.pdf",
+                path=str(self.path),
+            )
+            if p.ref == "U2"
+            else DatasheetStatus(ref=p.ref, value=p.value, status="not_found", reason="faked")
+            for p in parts
+        ]
+
+
+@pytest.fixture
+def datasheet(monkeypatch, tmp_path) -> OneDatasheet:
+    path = tmp_path / "u2.pdf"
+    path.write_bytes(_tiny_pdf(["L2 is the switch node", "", "VOUT up to 9 V"]))
+    finder = OneDatasheet(path)
+    monkeypatch.setattr(review, "Datasheets", lambda *_: finder)
+    return finder
+
+
+def _pin(pin: str, page: int) -> PinFact:
+    return PinFact(pin=pin, name="L2", function="Switch node.", role="switch", page=page)
+
+
+def _limit(parameter: str, page: int) -> LimitFact:
+    return LimitFact(
+        parameter=parameter,
+        kind="recommended",
+        pins=["7"],
+        all_pins=False,
+        min=2.5,
+        typ=None,
+        max=9,
+        unit="V",
+        conditions="",
+        page=page,
+    )
+
+
+def _facts() -> DatasheetFacts:
+    """Two facts U2's datasheet holds, a pin U2 doesn't have on the board, a
+    page without text and a page the PDF doesn't have."""
+    return DatasheetFacts(
+        pins=[_pin("9", 1), _pin("99", 1), _pin("11", 2)],
+        limits=[_limit("Output voltage", 3), _limit("Invented voltage", 40)],
+        application=[],
+        pin_rules=[],
+        sequencing=[],
+    )
+
+
+def _facts_json() -> bytes:
+    return _facts().model_dump_json().encode()
+
+
+def test_prepare_writes_each_found_datasheet_with_its_prompt_and_schema(datasheet, capsys):
+    assert _run("prepare", stdin=_tar(_files())) == 0
+    out = capsys.readouterr().out
+    (folder,) = Path(settings.DEBUG_AGENT_DIR).glob("*/datasheets")
+    assert f"U2: {folder / 'U2.md'}" in out and "no datasheet for U9: faked" in out
+    assert sorted(p.name for p in folder.iterdir()) == ["U2.md", "instructions.md", "schema.json"]
+    sheet = (folder / "U2.md").read_text()
+    assert "Part: TPS63070RNMR" in sheet and "9: L2" in sheet
+    assert "=== Page 1 ===\nL2 is" in sheet and "=== Page 3 ===\nVOUT" in sheet
+    assert DATASHEET_FACTS in (folder / "instructions.md").read_text()
+    schema = json.loads((folder / "schema.json").read_text())
+    assert schema == DatasheetFacts.model_json_schema()
+
+
+def test_facts_drops_an_invented_page_and_an_unknown_pin(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    assert _run("facts", run_id, "U2", stdin=_facts_json()) == 0
+    out = capsys.readouterr().out
+    assert "pins: 1 of 3 kept" in out and "limits: 1 of 2 kept" in out
+    assert "every datasheet is read" in out
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+    assert "ICs with datasheet facts: U2\n" in capsys.readouterr().out
+    user = (Path(settings.DEBUG_AGENT_DIR) / run_id / "input.md").read_text()
+    assert "ds1 p.3 recommended operating: Output voltage" in user
+    assert "Invented voltage" not in user
+
+
+def test_context_records_what_a_web_review_with_the_same_facts_records(datasheet, capsys, tmp_path):
+    run_id = _prepare(_files(), capsys)
+    assert _run("facts", run_id, "U2", stdin=_facts_json()) == 0
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+
+    class NoCache:
+        async def get(self, key: str) -> str | None:
+            return None
+
+        async def put(self, key: str, value: str) -> None:
+            pass
+
+    async def extract(system: str, user: str) -> DatasheetFacts:
+        assert user == (Path(settings.DEBUG_AGENT_DIR) / run_id / "datasheets/U2.md").read_text()
+        return _facts()
+
+    rec = record.FileRecorder(tmp_path / "web", record.new_run_id())
+
+    async def web() -> None:
+        prepared = await service.prepare(
+            _files(), "", [], FakeKicad(), datasheet, FakeSpiceModels(), "review"
+        )
+        model = service.Model(_diagnose, _structure)
+        reader = FactReader(extract, NoCache())
+        async for _ in service.stream(prepared, model, facts=reader, recorder=rec):
+            pass
+
+    asyncio.run(web())
+    ours, theirs = _lines(run_id), record.load(rec.path)
+    assert record.last(ours, "context") == record.last(theirs, "context")
+
+    def facts_event(lines: list[dict]) -> dict:
+        return record.last(lines, "event", lambda d: d["event"] == "datasheet_facts")["data"]
+
+    assert facts_event(ours) == facts_event(theirs)
+
+
+def test_the_last_facts_of_a_datasheet_count(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    assert _run("facts", run_id, "U2", stdin=_facts_json()) == 0
+    none = DatasheetFacts(pins=[], limits=[], application=[], pin_rules=[], sequencing=[])
+    assert _run("facts", run_id, "U2", stdin=none.model_dump_json().encode()) == 0
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+    assert "no datasheet facts for U2: no fact was kept" in capsys.readouterr().out
+
+
+def test_context_refuses_files_the_run_wasnt_prepared_from(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    before = _lines(run_id)
+    pro, root, (sub, data) = _files()
+    changed = [pro, root, (sub, data + b"\n"), ("board/board.kicad_pcb", b"(kicad_pcb)")]
+    assert _run("context", run_id, stdin=_tar(changed)) == 2
+    err = capsys.readouterr().err
+    assert "power.kicad_sch changed" in err and "board.kicad_pcb is new" in err
+    assert _lines(run_id) == before
+
+
+def test_context_says_which_datasheets_gave_no_facts(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+    assert "no datasheet facts for U2: the coding agent gave no facts" in capsys.readouterr().out
+
+
+def test_facts_refuses_a_ref_without_a_datasheet_and_facts_that_dont_fit(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    before = _lines(run_id)
+    assert _run("facts", run_id, "U9", stdin=_facts_json()) == 2
+    assert "no datasheet to read for U9; there is one for: U2" in capsys.readouterr().err
+    assert _run("facts", run_id, "U2", stdin=b'{"pins": []}') == 2
+    assert "limits: Field required" in capsys.readouterr().err
+    assert _lines(run_id) == before
+
+
+def test_a_scanned_datasheet_is_named_and_not_sent(datasheet, capsys):
+    datasheet.path.write_bytes(_tiny_pdf([""]))
+    assert _run("prepare", stdin=_tar(_files())) == 0
+    assert "no datasheet for U2: the PDF has no text" in capsys.readouterr().out
+    assert not list(Path(settings.DEBUG_AGENT_DIR).glob("*/datasheets"))
+
+
+def test_facts_names_a_fact_it_kept_without_its_wrong_pin(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    read = _facts().model_copy(
+        update={"limits": [_limit("Output voltage", 3).model_copy(update={"pins": ["99"]})]}
+    )
+    assert _run("facts", run_id, "U2", stdin=read.model_dump_json().encode()) == 0
+    out = capsys.readouterr().out
+    assert "limits: 1 of 1 kept\n  kept without a wrong pin" in out and "Output voltage" in out
+
+
+def test_a_run_replays_against_the_context_its_answer_was_checked_with(datasheet, capsys):
+    run_id = _prepare(_files(), capsys)
+    assert _run("facts", run_id, "U2", stdin=_facts_json()) == 0
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+    assert _run("check", run_id, stdin=_answer()) == 0
+    none = DatasheetFacts(pins=[], limits=[], application=[], pin_rules=[], sequencing=[])
+    assert _run("facts", run_id, "U2", stdin=none.model_dump_json().encode()) == 0
+    assert _run("context", run_id, stdin=_tar(_files())) == 0
+    assert replay.replay(_lines(run_id)).unchanged
+
+
+def test_prepare_sends_no_datasheet_for_a_ref_that_isnt_safe_in_a_command(
+    datasheet, monkeypatch, capsys
+):
+    monkeypatch.setattr(fakes, "NETLIST", fakes.NETLIST.replace('"U2"', '"U2$(id)"'))
+
+    async def find(parts: Sequence[Part]) -> list[DatasheetStatus]:
+        path = str(datasheet.path)
+        return [DatasheetStatus(ref=p.ref, value="", status="found", path=path) for p in parts]
+
+    monkeypatch.setattr(datasheet, "find", find)
+    assert _run("prepare", stdin=_tar(_files())) == 0
+    assert "$(id)" not in capsys.readouterr().out
+    assert not list(Path(settings.DEBUG_AGENT_DIR).glob("*/datasheets/U2*"))
+
+
+def test_prepare_says_when_the_datasheet_folder_cant_be_written(datasheet, monkeypatch, capsys):
+    async def find(parts: Sequence[Part]) -> list[DatasheetStatus]:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(datasheet, "find", find)
+    assert _run("prepare", stdin=_tar(_files())) == 2
+    assert "must be writable by your user" in capsys.readouterr().err

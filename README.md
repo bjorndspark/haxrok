@@ -126,13 +126,17 @@ holds the order of the work, and has been tried in Claude Code.
    `/review-board <project folder>`. The folder is the one with the
    `.kicad_pro`, anywhere on the machine.
 3. Claude Code runs `./scripts/agent/review.sh`, which parses the project
-   and checks the references each claim cites, then reports the issues. The
-   prepared input and the answer stay in `data/agent/<run id>/`.
+   and looks up each IC's datasheet. Claude Code reads the datasheets and
+   writes the review, `review.sh` checks the references each claim cites, and
+   Claude Code reports the issues. The prepared input, the facts read from the
+   datasheets and the answer stay in `data/agent/<run id>/`.
 
 **Who gets the schematic:** the coding agent's model provider (Anthropic,
 for Claude Code by default) gets the project's parts, nets and notes.
 `AI_BASE_URL` gets nothing. The agent reads the PCB only when you ask for it
-(`--pcb`). The skill looks up no datasheets and runs no simulations.
+(`--pcb`). As on the web page, the backend downloads each datasheet from the
+schematic's URL, or looks up the part number at LCSC. The skill runs no
+simulations.
 
 ### How the app uses the model
 

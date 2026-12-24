@@ -48,8 +48,11 @@ def replay(lines: Sequence[dict[str, Any]]) -> Replay:
     """Check a record's structured answer again and compare it with the
     result it sent. Raises ``ValueError`` for a record with no context,
     structured answer or result (a run that failed or was cut off)."""
-    ctx = record.last(lines, "context")
     answer = record.last(lines, "model", lambda d: d.get("name") == "debug_analysis")
+    # The context the answer was checked against: a coding agent's run can
+    # have a later one, built with more datasheet facts (``rebuild_review``).
+    answered = next(i for i, line in enumerate(lines) if line["data"] is answer)
+    ctx = record.last(lines[:answered], "context")
     sent = record.last(lines, "event", lambda d: d.get("event") == "result")
     recorded = record.evidence_context(ctx)
     result = diagram.checked(

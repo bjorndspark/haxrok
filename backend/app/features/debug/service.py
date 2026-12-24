@@ -19,8 +19,10 @@ The model is called twice (see ``prompt``): a free-text diagnosis, then a
 conversion of it into the structured answer. ``ask`` answers a question
 about one simulation afterwards, ``ask_result`` a follow-up about the run;
 ``rerun`` re-runs an RC simulation with the user's R and C (a what-if).
-``prepare_review`` is phase 1 for a coding agent, which writes the answer in
-place of the two calls; ``analysis.answer`` checks that answer.
+``prepare_review`` is phase 1 for a coding agent, which reads the datasheets
+and writes the answer in place of the model calls; ``rebuild_review`` builds
+the input again with the facts it read, and ``analysis.answer`` checks the
+facts and the answer.
 The kicad and ngspice runners, the datasheet finder and reader, the
 model calls and the run's recorder (``record``) are passed in, so tests
 fake them.
@@ -32,18 +34,31 @@ import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.core.clock import get_clock
 from app.core.errors import AppError, BadRequestError
 from app.core.logging import get_logger
-from app.features.debug.analysis import context, diagram, keys, prompt, record, review_file
+from app.features.debug.analysis import (
+    answer,
+    context,
+    diagram,
+    keys,
+    prompt,
+    record,
+    review_file,
+)
 from app.features.debug.checks import layout, mcu
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
 from app.features.debug.circuit.calculations.rc import RcLine
-from app.features.debug.datasheets import regulator
+from app.features.debug.datasheets import pdf, regulator
 from app.features.debug.datasheets.datasheet import DatasheetFinder, NoDatasheets
-from app.features.debug.datasheets.facts import DatasheetReading, FactReader
+from app.features.debug.datasheets.facts import (
+    DatasheetReading,
+    FactReader,
+    PdfReader,
+)
 from app.features.debug.kicad.board import Board
 from app.features.debug.kicad.board import parse as parse_board
 from app.features.debug.kicad.cli import KicadRunner
@@ -285,15 +300,28 @@ def _input(prepared: Prepared) -> dict[str, object]:
     }
 
 
+@dataclass(frozen=True)
+class PreparedReview:
+    """What a coding agent gets: the review's input, and the datasheets."""
+
+    context: context.ReviewContext
+    datasheets: answer.ToRead
+
+
 async def prepare_review(
-    files: list[tuple[str, bytes]], kicad: KicadRunner, recorder: record.Recorder
-) -> context.ReviewContext:
+    files: list[tuple[str, bytes]],
+    kicad: KicadRunner,
+    datasheets: DatasheetFinder,
+    recorder: record.Recorder,
+    read_pdf: PdfReader = pdf.read,
+) -> PreparedReview:
     """A review's input for a coding agent (``scripts/agent/review.sh``):
-    what ``stream`` would send the model, with no datasheet read and no
-    simulation, recorded as ``stream`` records it. The baseline is recorded
-    too, for ``answer.check``, which runs in another process."""
+    what ``stream`` would send the model before any datasheet is read, with
+    no simulation, recorded as ``stream`` records it, and each datasheet's
+    pages. The datasheets and the baseline are recorded too, for
+    ``answer`` and ``rebuild_review``, which run in another process."""
     prepared = await prepare(
-        files, "", [], kicad, NoDatasheets(), NoSpiceModels(), "review", analyses=()
+        files, "", [], kicad, datasheets, NoSpiceModels(), "review", analyses=()
     )
     recorder.append("input", _input(prepared))
     summary = prepared.summary.model_copy(update={"run_id": recorder.run_id})
@@ -301,6 +329,32 @@ async def prepare_review(
     ctx = review_context(prepared, DatasheetReading())
     recorder.append("context", record.context_data(ctx))
     recorder.append("baseline", record.baseline_data(prepared.baseline))
+    to_read = await answer.to_read(prepared.design, prepared.datasheets, recorder, read_pdf)
+    return PreparedReview(ctx, to_read)
+
+
+async def rebuild_review(
+    files: list[tuple[str, bytes]],
+    kicad: KicadRunner,
+    lines: Sequence[dict[str, Any]],
+    recorder: record.Recorder,
+) -> context.ReviewContext:
+    """The input of the review ``prepare_review`` recorded in ``lines``,
+    built again with the facts the coding agent read, and recorded. The
+    project's files are sent again, since a run keeps none; raises
+    ``BadRequestError`` when they aren't the ones the run was prepared from,
+    and ``ValueError`` for a record ``prepare_review`` didn't write."""
+    changes = record.changed_files(record.last(lines, "input")["files"], load_project(files).files)
+    if changes:
+        raise BadRequestError(
+            "These aren't the files the run was prepared from: " + ", ".join(changes) + "."
+        )
+    prepared = await prepare(
+        files, "", [], kicad, NoDatasheets(), NoSpiceModels(), "review", analyses=()
+    )
+    ctx = review_context(prepared, answer.reading(lines))
+    recorder.append("context", record.context_data(ctx))
+    recorder.append("event", {"event": "datasheet_facts", "data": context.facts_event(ctx)})
     return ctx
 
 
