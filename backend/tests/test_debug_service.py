@@ -705,20 +705,20 @@ def _ldo_reading(startup_us: float | None = 1000) -> DatasheetReading:
 async def _ramped(design: Design, reading: DatasheetReading, fake: FakeSpice):
     """``design``'s one RC delay, simulated as the stream does once the
     datasheets are read."""
-    from app.features.debug import spice_circuits
     from app.features.debug.circuit.calculations.rc import RcLine
     from app.features.debug.spice import rc
+    from app.features.debug.spice.regulators.cut import regulator_of
 
     (job,) = rc.plan(calc_lookup(design), design)
     assert isinstance(job.line, RcLine) and job.line.rail == "+3V3"
-    ref = spice_circuits.regulator_of(design, job.line.rail)
+    ref = regulator_of(design, job.line.rail)
     assert ref == "U2"
     (sim,) = [s async for s in rc.simulate([rc.with_ramp(job, regulator.ramp(ref, reading))], fake)]
     return sim
 
 
 def test_only_a_regulator_output_feeds_a_rail():
-    from app.features.debug.spice_circuits import regulator_of
+    from app.features.debug.spice.regulators.cut import regulator_of
 
     assert regulator_of(_regulated_rc_design(), "+3V3") == "U2"
     # The ESP32's VDD pin is on +3V3 too, but it's no output; +5V has no regulator.
@@ -1613,18 +1613,19 @@ class FakeVendorSims:
     async def __call__(self, statuses, upload, design, reading, analyses, runner, tree, fixes=()):
         import asyncio
 
-        from app.features.debug import spice_circuits as sc
+        from app.features.debug.spice.regulators.types import Skip
+        from app.features.debug.spice.regulators.verdicts import skipped
 
         self.calls.append(tuple(analyses))
         await asyncio.sleep(self.delay)
         if self.fail:
             raise RuntimeError("model blew up")
-        yield sc.skipped("vm1", sc.Skip("U15", "U15 (TPS63802)", "no rated current"))
+        yield skipped("vm1", Skip("U15", "U15 (TPS63802)", "no rated current"))
 
 
 async def test_vendor_simulations_come_after_the_result(monkeypatch):
     fake = FakeVendorSims(delay=0.05)
-    monkeypatch.setattr(service.spice_circuits, "simulate", fake)
+    monkeypatch.setattr(service, "simulate_regulators", fake)
     prepared = await service.prepare(
         _files(),
         "Dead",
@@ -1650,7 +1651,7 @@ async def test_vendor_simulations_that_fail_or_arent_asked_for_dont_end_the_stre
     monkeypatch, caplog
 ):
     fake = FakeVendorSims(fail=True)
-    monkeypatch.setattr(service.spice_circuits, "simulate", fake)
+    monkeypatch.setattr(service, "simulate_regulators", fake)
     model = service.Model(_diagnose, _structure)
     prepared = await service.prepare(
         _files(), "Dead", [], FakeKicad(), FakeDatasheets(), FakeSpiceModels()

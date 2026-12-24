@@ -91,6 +91,8 @@ Tests move with their modules. The pattern is that
   and `conftest.py` stay in `backend/tests/`.
 - `backend/tests/debug/fakes.py` holds the fakes and boards several test files
   share, and mirrors no module.
+- `backend/tests/debug/spice/regulators/fakes.py` holds the fakes and boards
+  the regulator tests share, and mirrors no module.
 - `backend/tests/debug/test_service_ask.py` is a second test file for
   `service.py`.
 
@@ -152,7 +154,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | done |
 | 5 | `datasheets/` holds the datasheets and their facts | done |
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | done |
-| 7 | `spice/regulators/` replaces `spice_circuits.py` | proposed |
+| 7 | `spice/regulators/` replaces `spice_circuits.py` | done |
 | 8 | `checks/` holds the checks | proposed |
 | 9 | `analysis/` holds the model's input and its checked answer | proposed |
 | 10 | `test_debug_service.py` is split along the modules it tests | proposed |
@@ -406,7 +408,7 @@ Round 1 (claude, Opus 5.6, started from the session): no findings in the
 change. One finding in code the step only moves, skipped as outside the step:
 `unsafe` in `spice/convert.py` (the proposal above).
 
-## 7. `spice/regulators/` replaces `spice_circuits.py`
+## 7. `spice/regulators/` replaces `spice_circuits.py`: done
 
 - `types.py` holds the dataclasses, and the constants and number formatting
   several modules share, below all the others.
@@ -417,6 +419,49 @@ change. One finding in code the step only moves, skipped as outside the step:
   `backend/tests/debug/datasheets/test_regulator.py`.
 
 **Check:** as step 2, and `spice_circuits.py` is gone.
+
+Decided (2026-12-24), default taken in loop: `_mux_pins` and `_mux_lines` are
+in `cut.py`, because `_cut` calls `_mux_lines`, and `mux.py` imports from
+`cut.py`. `_runnable` is in `mux.py`, and `run.py` imports `_runnable` from
+there.
+Decided (2026-12-24), default taken in loop: `service.py` and
+`evals/app_prompts.py` import `simulate` from `run.py` as
+`simulate_regulators`, because `spice/rc.py` has a `simulate` too and
+`evals/app_prompts.py` defines one.
+Decided (2026-12-24), default taken in loop: the docstring of
+`spice_circuits.py` is split over the docstrings of the modules that do what
+each paragraph says.
+Decided (2026-12-24), default taken in loop: the helpers that several of the
+new test files use are in `backend/tests/debug/spice/regulators/fakes.py`, not
+`backend/tests/debug/fakes.py`, because `test_debug_service.py` has its own
+`_design` and `_files`, which step 10 moves. `datasheets/test_regulator.py`
+imports `_fact` and `_tps_facts` from the regulator tests' `fakes.py`.
+Decided (2026-12-24), default taken in loop: a test whose deck shows how the
+circuit was cut is in `test_cut.py`, although the test calls `plan`; the tests
+that run toy models in ngspice are in `test_run.py`.
+Decided (2026-12-24), default taken in loop: `spice_circuits` is still named
+in `DECISIONS.md`, `evals/README.md`, `schemas/simulation.py`, a docstring in
+`service.py` and a docstring in `test_debug_service.py`. Step 12 updates the
+old file names.
+
+**Checks:** `check.sh` gave the 50 differences of step 6 before the move. After
+the move `check.sh` gave 98 differences, all module paths: in 48 tests and test
+helpers only the `sc.` prefix is gone, and the other 50 are callers, import
+lines, `logger` (now one in each of `cut.py`, `mux.py`, `decks.py` and `run.py`)
+and the differences of steps 2 to 6. The five scripts loaded. `make lint` and
+`make test` passed (566 backend, 68 frontend), each sub-target run on its own.
+The largest new module is `cut.py` (577 lines).
+Copies: a search for a name defined twice in `spice/regulators/` found `logger`
+only; the search for the moved helpers found `_head` in `circuit/power.py`,
+`circuit/states.py`, `circuit/calculations/nodes.py` and `mcu.py` too, all there
+before the move. Names: a search for imports of `spice_circuits` in `backend/`
+and `evals/` found no match; `plan` and `simulate` are also functions of
+`spice/rc.py`, the same idea.
+Bugs found: The rest: the new test files imported `chain`, `probed` and `pins`,
+which are only local names there; `make lint` failed, and the imports were
+removed. Docs: the docstring of `mux.py` gave `mux.py` the wrapping that
+`cut.py` does; fixed. Round 1 (claude, Opus 5.6, started from the session): no
+findings.
 
 ## 8. `checks/` holds the checks
 

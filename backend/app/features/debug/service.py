@@ -12,7 +12,7 @@ Two phases, so failures land where the UI can show them:
    updates while the model thinks (it streams nothing for ~90 s per call),
    and, in parallel, each ngspice simulation as it finishes; then the
    checked result or an error event. The vendor-model simulations
-   (``spice_circuits``, minutes each) start once the datasheets are read
+   (``spice.regulators``, minutes each) start once the datasheets are read
    and follow the terminal event, each as it finishes.
 
 The model is called twice (see ``prompt``): a free-text diagnosis, then a
@@ -43,7 +43,6 @@ from app.features.debug import (
     prompt,
     record,
     review_file,
-    spice_circuits,
 )
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
@@ -88,6 +87,8 @@ from app.features.debug.schemas import (
 )
 from app.features.debug.spice import convert, rc
 from app.features.debug.spice.models import SpiceModelFinder
+from app.features.debug.spice.regulators.cut import regulator_of
+from app.features.debug.spice.regulators.run import simulate as simulate_regulators
 from app.features.debug.spice.runner import ModelRunner, SpiceLoader, SpiceRunner
 
 logger = get_logger(__name__)
@@ -361,7 +362,7 @@ async def _vendor_simulations(
     n = 0
     try:
         got = await reading
-        async for sim in spice_circuits.simulate(
+        async for sim in simulate_regulators(
             prepared.summary.spice_models,
             prepared.upload,
             prepared.design,
@@ -405,7 +406,7 @@ def _by_rail(
     fed: list[tuple[rc.Job, str]] = []
     for job in jobs:
         rail = job.line.rail if isinstance(job.line, RcLine) else None
-        ref = spice_circuits.regulator_of(prepared.design, rail) if rail else None
+        ref = regulator_of(prepared.design, rail) if rail else None
         if ref is None:
             now.append(job)
         else:

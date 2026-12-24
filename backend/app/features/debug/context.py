@@ -25,7 +25,6 @@ from app.features.debug import (
     prompt,
     ratings,
     sequencing,
-    spice_circuits,
     voltage,
 )
 from app.features.debug.circuit import pins, power, reference, roles
@@ -48,6 +47,7 @@ from app.features.debug.schemas import (
     ReferenceNote,
     Symptom,
 )
+from app.features.debug.spice.regulators.types import Fixed
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,7 @@ def fixes(
     erc: Sequence[ErcEntry] = (),
     labels: Sequence[Label] = (),
     battery: power.Range | None = None,
-) -> list[spice_circuits.Fixed]:
+) -> list[Fixed]:
     """Each wiring finding with an unambiguous fix, applied to the board
     with its own budgeted tree, for the with-fix vendor-model runs."""
     got = []
@@ -121,7 +121,7 @@ def fixes(
             continue
         fixed = roles.apply_fix(design, f.fix)
         tree = budgeted_tree(fixed, calculations, reading, battery)
-        got.append(spice_circuits.Fixed(f.id, f.fix, fixed, tree))
+        got.append(Fixed(f.id, f.fix, fixed, tree))
     return got
 
 

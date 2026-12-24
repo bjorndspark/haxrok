@@ -1,0 +1,52 @@
+"""The regulator's ratings and the downstream supply range, read from the
+datasheet facts."""
+
+import pytest
+
+from app.features.debug.datasheets.regulator import ratings, supply_range
+from tests.debug.spice.regulators.fakes import _fact, _tps_facts
+
+
+def test_ratings_read_the_regulators_datasheet_facts():
+    rate = ratings(_tps_facts(dropout=True))
+    assert rate.current == 2
+    assert rate.accuracy == pytest.approx(0.01) and rate.accuracy_cited
+    assert rate.startup == pytest.approx(545e-6)  # both times; the PG delay isn't one
+    assert rate.dropout == pytest.approx(0.2)
+    assert rate.vin == pytest.approx(3.6)  # no typical input: the conditions' VIN
+
+
+def test_ratings_fall_back_without_facts():
+    rate = ratings([_fact("Output current limit", None, 3, None, "A")])
+    assert rate.current is None  # a limit isn't a rating
+    assert rate.accuracy == 0.05 and not rate.accuracy_cited
+    assert rate.startup is None and rate.dropout is None and rate.vin is None
+    assert ratings([_fact("Input voltage", 2.5, 3.3, 5.5)]).vin == pytest.approx(3.3)
+
+
+def test_ratings_take_a_rated_current_given_only_as_a_minimum():
+    # TPS63070: "output current: min 2 A (VIN >= 4.5 V ...)"
+    assert ratings([_fact("output current", 2, None, None, "A")]).current == 2
+
+
+def test_ratings_read_a_switch_current_limit_not_an_output_limit():
+    rate = ratings(
+        [
+            _fact("Output current limit", None, 3, None, "A"),
+            _fact("Switch current limit", 3.5, 4.0, 4.5, "A"),
+        ]
+    )
+    assert (rate.switch_limit, rate.switch_page) == (4.5, 1)  # the most it lets through
+    assert ratings([_fact("Output current limit", None, 3, None, "A")]).switch_limit is None
+    assert ratings([_fact("Peak current limit", None, 1800, None, "mA")]).switch_limit == 1.8
+
+
+def test_supply_range_is_the_widest_that_holds_the_rail():
+    facts = [
+        _fact("Supply voltage VDD", 1.7, None, 3.6),
+        _fact("Analog supply VDDA", 2.4, None, 3.6),
+        _fact("VDD rising threshold", 1.6, None, 1.8),
+        _fact("Supply voltage VBAT", 1.0, None, 1.8),
+    ]
+    assert supply_range(facts, 3.3) == (1.7, 3.6)
+    assert supply_range(facts[2:], 3.3) is None

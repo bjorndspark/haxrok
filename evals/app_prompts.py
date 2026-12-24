@@ -27,7 +27,7 @@ The gateway can't take much concurrency, so run at most ~3 at once.
 ``--sim startup[,load_step,dropout]`` also runs the vendor-model
 simulations as the app streams them (plan 006 steps 1–2), alongside the
 prompts: each IC's SPICE model found from the same parts and datasheets,
-then ``spice_circuits.simulate`` with the same reading. Writes
+then ``spice.regulators`` runs them with the same reading. Writes
 app-simulations.json and prints each verdict. Switching models take
 minutes per run.
 """
@@ -49,7 +49,7 @@ sys.path.insert(0, "/app")
 from app.core.ai.chat import complete_text  # noqa: E402
 from app.core.ai.structured import complete_structured  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug import context, evidence, prompt, spice_circuits  # noqa: E402
+from app.features.debug import context, evidence, prompt  # noqa: E402
 from app.features.debug.circuit import pins, reference  # noqa: E402
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup  # noqa: E402
 from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
@@ -68,6 +68,7 @@ from app.features.debug.spice import convert  # noqa: E402
 from app.features.debug.spice.cache import CachedRunner  # noqa: E402
 from app.features.debug.spice.models import SpiceModels, SpiceModelStore  # noqa: E402
 from app.features.debug.spice.ngspice import Ngspice  # noqa: E402
+from app.features.debug.spice.regulators.run import simulate as simulate_regulators  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent
 
@@ -223,7 +224,7 @@ async def simulate(
     runner = CachedRunner(Ngspice(timeout_s=settings.NGSPICE_MODEL_TIMEOUT_S))
     return [
         sim
-        async for sim in spice_circuits.simulate(
+        async for sim in simulate_regulators(
             models,
             {},
             design,
