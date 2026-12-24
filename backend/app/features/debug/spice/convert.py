@@ -20,10 +20,10 @@ loaded it; an operating point that doesn't converge with the pins grounded
 still counts as loaded, with a note in ``reason``. A parameter the model
 leaves to its schematic (TI's ``V_out``) is set to 1 and the check run
 again, with that need in ``reason``. A model is untrusted text,
-so one with a ``.control`` block (which can run shell commands) or an include
-outside its own folder is refused, not run. Only the picked file and what it
-includes are checked and put beside the deck: vendor ZIPs also hold test
-benches that include files ngspice never reads here.
+so one with a ``.control`` block or a ``*#`` command line (both can run shell
+commands) or an include outside its own folder is refused, not run. Only the
+picked file and what it includes are checked and put beside the deck: vendor
+ZIPs also hold test benches that include files ngspice never reads here.
 """
 
 import asyncio
@@ -59,8 +59,14 @@ _REWRITES = re.compile(r"\blimit\s*\(|\^", re.IGNORECASE)
 _LIMIT_CALL = re.compile(r"\blimit\s*$", re.IGNORECASE)
 _PAIRS = {"(": ")", "{": "}"}
 
-_CONTROL = re.compile(r"^[ \t]*\.(?:control|endc)\b", re.IGNORECASE | re.MULTILINE)
-_INCLUDE = re.compile(r"^[ \t]*\.(?:inc\w*|lib)[ \t]+(\S+)", re.IGNORECASE | re.MULTILINE)
+# Where a line starts, for the three patterns below. ngspice skips carriage
+# returns at the start of a line, so one counts as a line break.
+_START = r"(?:^|\r)[ \t]*"
+_CONTROL = re.compile(_START + r"\.(?:control|endc)\b", re.IGNORECASE | re.MULTILINE)
+# ngspice runs the rest of a ``*#`` line as a command, except when it is empty
+# or starts with ``#`` or ``*``, as in a comment's banner (``*#######``).
+_COMMAND = re.compile(_START + r"\*#(?![ \t\r]*(?:[#*]|$))", re.MULTILINE)
+_INCLUDE = re.compile(_START + r"\.(?:inc\w*|lib)[ \t\v\f]+(\S+)", re.IGNORECASE | re.MULTILINE)
 # Lines of ngspice's log that start the error worth showing.
 _ERROR = re.compile(
     r"error|undefined|unknown|could not|can't|cannot|no such|not found", re.IGNORECASE
@@ -111,10 +117,14 @@ def reached(files: dict[str, bytes], start: str) -> dict[str, bytes]:
 
 def unsafe(files: dict[str, bytes]) -> str | None:
     """Why these model files mustn't be run, or None: a ``.control``
-    block, or an include path that's absolute or leaves the folder."""
+    block, a ``*#`` command line, or an include path that's absolute or
+    leaves the folder."""
     for name, data in files.items():
-        if _CONTROL.search(data.decode("utf-8", errors="replace")):
+        text = data.decode("utf-8", errors="replace")
+        if _CONTROL.search(text):
             return f"{name} has a .control block; not run"
+        if _COMMAND.search(text):
+            return f"{name} has a *# command line; not run"
         for path in _includes(data):
             if path.startswith("~") or not _inside(path):
                 return f"{name} includes {path}, outside its folder; not run"
@@ -499,10 +509,13 @@ def model_files(
     if not pins:
         return None, f"{s.subckt} has no pins to connect"
     files = reached(files, name)
-    if reason := unsafe(files):
+    # The converted text is what ngspice reads, and a rewrite can add line
+    # breaks, so the check is on that text.
+    converted = convert(files, s.status)
+    if reason := unsafe(converted):
         return False, reason
-    converted = {**convert(files, s.status), ".spiceinit": spiceinit(s.status).encode()}
-    return ModelFiles(name, s.subckt, pins, files, converted)
+    run = {**converted, ".spiceinit": spiceinit(s.status).encode()}
+    return ModelFiles(name, s.subckt, pins, files, run)
 
 
 async def _one(

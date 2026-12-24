@@ -191,15 +191,32 @@ def test_convert_breaks_loops_in_pspice_only():
         ".lib ../../secrets.lib",
         ".include C:\\models\\x.lib",
         ".include \\\\server\\share\\x.lib",
+        # ngspice runs a ``*#`` line as a command, and skips carriage returns
+        # at the start of a line.
+        "*#shell id",
+        " \t*# shell id",
+        "*#-;shell id",
+        "\r*#shell id",
+        "\r.control\nshell id",
+        "\r \r.control\nshell id",
+        "R1 a b 1\r.control\rshell id",
+        "\r.include /etc/passwd",
+        ".include\v/etc/passwd",
+        ".include\f/etc/passwd",
     ],
 )
-def test_unsafe_refuses_control_blocks_and_includes_outside_the_folder(line):
+def test_unsafe_refuses_commands_and_includes_outside_the_folder(line):
     assert unsafe({"m.lib": f".subckt M a b\n{line}\n.ends\n".encode()}) is not None
 
 
 def test_unsafe_lets_includes_inside_the_folder_through():
     files = {"m.lib": b'.include "sub/x.lib"\n.lib TT\n.subckt M a b\n.ends\n'}
     assert unsafe(files) is None
+
+
+@pytest.mark.parametrize("line", ["*#", "*#########", "*# # a # b #", "*#*** TPS1 ***", "* a *#b"])
+def test_unsafe_lets_comments_that_ngspice_doesnt_run_through(line):
+    assert unsafe({"m.lib": f"{line}\r\n.subckt M a b\r\n.ends\r\n".encode()}) is None
 
 
 def test_reached_follows_includes_from_the_picked_file_only():
@@ -411,11 +428,33 @@ async def test_ngspice_refuses_vendor_construct_with_its_error(tmp_path, name):
 
 
 @needs_ngspice
-async def test_real_ngspice_refuses_a_control_block(tmp_path):
+@pytest.mark.parametrize(
+    "command",
+    [
+        ".control\nshell touch {canary}\n.endc",
+        "\r.control\nshell touch {canary}\n",
+        "*#shell touch {canary}",
+    ],
+)
+async def test_real_ngspice_never_runs_a_models_command(command, tmp_path_factory):
+    # ngspice lowercases a ``*#`` line, so the path must be lowercase to be
+    # touched; ``tmp_path`` would carry the parameter's text.
+    tmp_path = tmp_path_factory.mktemp("model")
     canary = tmp_path / "ran"
-    lib = f".subckt M a b\nR1 a b 1\n.ends\n.control\nshell touch {canary}\n.endc\n"
+    assert str(canary) == str(canary).lower()
+    lib = f".subckt M a b\nR1 a b 1\n.ends\n{command.format(canary=canary)}\n"
     [got] = await check([_kept(tmp_path, lib.encode(), "ngspice")], {}, Ngspice())
     assert got.loads is False and not canary.exists()
+
+
+@pytest.mark.parametrize("command", ["*#shell id", ".control\nshell id"])
+async def test_check_refuses_a_command_the_conversion_puts_on_its_own_line(command, tmp_path):
+    # ngspice reads the vertical tab as part of the E source's line, but
+    # ``break_loops`` splits there and adds its RC in between.
+    lib = f".subckt M a b\nE1 a 0 VALUE {{V(a)}}\v{command}\nR1 a b 1\n.ends\n"
+    loader = FakeLoader()
+    [got] = await check([_kept(tmp_path, lib.encode(), "pspice")], {}, loader)
+    assert got.loads is False and loader.calls == []
 
 
 # What the rewrites compute, read off an operating point: (a, b) -> volts.

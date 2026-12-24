@@ -586,15 +586,17 @@ and kept every claim's label.
 ## SPICE models are untrusted text
 
 **Decision:** a found or uploaded SPICE model is refused, not run, when it
-has a `.control`/`.endc` line or includes a file by an absolute path, `~`,
-a drive letter or `..`. Only the picked file and the files it includes
-are copied beside the deck. The reason goes in the model's status
+has a `.control`/`.endc` line or a `*#` command line, or includes a file by
+an absolute path, `~`, a drive letter or `..`. The check reads the converted
+text, which is what ngspice runs. Only the picked file and the files it
+includes are copied beside the deck. The reason goes in the model's status
 (`spice/convert.py`'s `unsafe`).
 
 **Why:** models come from vendor ZIPs found on the web, and from uploads.
-ngspice runs a `.control` block's commands, `shell` among them, and an
-include can read any file the server can. A vendor library never needs
-either.
+ngspice runs the commands of a `.control` block and of a `*#` line, `shell`
+among them, and an include can read any file the server can. A vendor
+library never needs any of the three. A `*#####` banner is only a comment to
+ngspice, so it is let through.
 
 **Alternatives rejected:** running ngspice in a sandbox (a container or
 seccomp profile per run; more machinery than the risk warrants while
