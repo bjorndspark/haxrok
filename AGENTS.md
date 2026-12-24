@@ -99,6 +99,8 @@ frontend/src/
 
 - `make dev` — starts shared infra (`make infra`), then backend + frontend
   with hot reload, auto-`.env`
+- `make up` — `make dev` detached: the containers keep running after the
+  terminal closes; `make down` stops them, `make logs` follows them
 - Logs on the host: `logs/backend/app.log` (server) and `logs/frontend/app.log`
   (browser console/errors shipped to `POST /api/v1/logs/frontend`) — check both
   when debugging. Each holds the current session only; every backend (re)start
@@ -177,5 +179,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `014-debug-package-layers.md`: step 1, after the uncommitted `mcu.py`
-   change is committed.
+1. `014-debug-package-layers.md`: step 1.

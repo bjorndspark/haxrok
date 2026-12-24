@@ -1,4 +1,4 @@
-.PHONY: help infra infra-down infra-logs dev build install \
+.PHONY: help infra infra-down infra-logs dev up build install \
 	test test-backend test-frontend \
 	lint lint-ruff lint-ruff-format lint-mypy lint-eslint lint-tsc lint-prettier format \
 	down logs clean purge issues fix-issue docs docs-serve eval-app eval-score spice-corpus replay
@@ -10,6 +10,7 @@ help:
 	@echo "  infra-down stop the shared infra containers"
 	@echo "  infra-logs tail shared infra logs"
 	@echo "  dev        start backend + frontend (hot reload); starts infra first"
+	@echo "  up         same as dev, detached (stop with down, follow with logs)"
 	@echo "  build      build app images without starting containers"
 	@echo "  install    sync backend (uv) and frontend (pnpm) deps in containers"
 	@echo "  test       run backend (pytest) + frontend (vitest) tests, in parallel"
@@ -51,6 +52,11 @@ dev: infra
 	@# leave root-owned files un-deletable from the host.
 	@mkdir -p logs/backend logs/frontend data
 	docker compose up
+
+# dev, detached: the containers keep running after the terminal closes.
+up: infra
+	@mkdir -p logs/backend logs/frontend data
+	docker compose up -d
 
 build: .env
 	docker compose build

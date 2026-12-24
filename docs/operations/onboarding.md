@@ -22,6 +22,7 @@ frontend with hot reload. Open the printed frontend port (default http://localho
 
 ```sh
 make dev          # start everything
+make up           # start everything, detached
 make down         # stop app containers
 make logs         # container logs
 make lint         # ruff + mypy + eslint + tsc, in parallel

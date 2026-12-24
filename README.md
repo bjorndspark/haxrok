@@ -78,6 +78,7 @@ only feature.
 ```sh
 make dev        # generates .env, starts shared infra (Redis),
                 # then starts backend + frontend
+make up         # the same, detached; stop with make down
 ```
 
 Then open the printed frontend port (default http://localhost:5173).
@@ -215,7 +216,7 @@ evals/               # known-bug cases and the go/no-go harness
 
 ## Commands
 
-`make dev` · `make lint` · `make test` · `make docs` · `make down` · `make purge`
+`make dev` · `make up` · `make lint` · `make test` · `make docs` · `make down` · `make purge`
 
 Dependencies: `./scripts/docker/uv.sh add <pkg>` / `./scripts/docker/pnpm.sh add <pkg>`
 (they run inside the containers, against the pinned lockfiles).
