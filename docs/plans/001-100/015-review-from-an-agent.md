@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-24 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-25 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -208,10 +208,14 @@ table, and the typical-application and limit checks have nothing to check.
 - The agent's facts never reach the web page's cache. The cache key holds
   `AI_CHAT_MODEL`, which didn't write them.
 
-To settle in the step: whether facts the web page has already cached are
-offered to the agent, which saves the reading but mixes two models in one
-review; and where the project's files come from when the context is built
-again, because the run record keeps digests only.
+Decided (2026-12-25): the agent reads every datasheet itself. Facts the web
+page has already cached are not offered to the agent, so one model writes the
+whole review and step 4 scores that model alone.
+
+Decided (2026-12-25): the project's files are sent again when the context is
+built again. The command that builds the context again takes the run id and
+the project folder, and refuses files whose digests differ from the ones in
+the run record. No copy of the project stays in `data/`.
 
 **Checks:** a test that an invented page and an unknown pin are dropped. By
 hand: the facts of one regulator against its PDF.
@@ -230,6 +234,9 @@ hand: the facts of one regulator against its PDF.
 - Every case runs once first. Three runs each, as in the baseline, only if
   the user agrees to the usage.
 
+Decided (2026-12-25): the loop runs each of the 19 cases once in Claude Code.
+Two more runs of each case wait until the user has seen the scores.
+
 **Checks:** `evals/README.md` records misses and wrong issues beside the
 baseline, with the coding agent, its version and its model. One run per case
 is not compared with three as if they were equal.
@@ -244,6 +251,18 @@ is not compared with three as if they were equal.
 - The skill changes only in ways that hold for all three. A difference
   between coding agents is fixed in the script, not in a second skill.
 - Step 4's cases run once in each.
+
+Decided (2026-12-25): opencode has no provider login on this machine, so
+opencode runs on one of its free hosted models: `opencode/big-pickle` first,
+and another free model if `opencode/big-pickle` fails or is rate limited. The
+scorecard names the model that ran.
+
+Decided (2026-12-25): Codex runs the 19 cases on the user's configured model,
+`gpt-6-luna`, with the reasoning effort set to `high` on the command line. The
+scorecard names the model and the effort.
+
+Decided (2026-12-25): the step passes permissions to Codex and opencode on
+the command line only, and edits no configuration outside the repo.
 
 **Checks:** the same project reviewed in all three, and the scorecard rows
 in `evals/README.md`.
