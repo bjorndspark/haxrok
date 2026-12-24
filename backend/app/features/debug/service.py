@@ -456,6 +456,26 @@ async def _merge(sources: list[AsyncIterator[SseEvent]]) -> AsyncIterator[SseEve
             t.cancel()
 
 
+def review_context(prepared: Prepared, reading: DatasheetReading) -> context.ReviewContext:
+    """The review's input for a prepared project and what its datasheets
+    said."""
+    return context.build(
+        mode=prepared.mode,
+        design=prepared.design,
+        reading=reading,
+        symptoms=prepared.symptoms,
+        measurements=prepared.measurements,
+        references=prepared.references,
+        calculations=prepared.calculations,
+        erc=prepared.erc,
+        labels=prepared.labels,
+        battery=prepared.battery,
+        board=prepared.board,
+        drc=prepared.drc,
+        drc_skipped=prepared.drc_skipped,
+    )
+
+
 async def _review(
     prepared: Prepared,
     model: Model,
@@ -476,21 +496,7 @@ async def _review(
             "(once per part, then cached).",
         )
     reading = await reading_task
-    ctx = context.build(
-        mode=prepared.mode,
-        design=prepared.design,
-        reading=reading,
-        symptoms=prepared.symptoms,
-        measurements=prepared.measurements,
-        references=prepared.references,
-        calculations=prepared.calculations,
-        erc=prepared.erc,
-        labels=prepared.labels,
-        battery=prepared.battery,
-        board=prepared.board,
-        drc=prepared.drc,
-        drc_skipped=prepared.drc_skipped,
-    )
+    ctx = review_context(prepared, reading)
     rec.append("context", record.context_data(ctx))
     # The budgeted tree can add track widths the summary's layout facts
     # lack, so the event also goes out when only those changed.
@@ -567,8 +573,8 @@ async def _review(
     )
     rec.append("keys", {"findings": found})
     if review:
-        base = prepared.baseline.file
-        next_file = review_file.next_file(
+        diff = review_file.compare(
+            prepared.baseline,
             prepared.summary.project,
             rec.run_id,
             get_clock().now(),
@@ -577,9 +583,7 @@ async def _review(
             ctx.table.findings,
             ctx.table.warnings,
             ctx.calculations,
-            waivers=base.waivers if base else [],
         )
-        diff = review_file.diff(prepared.baseline, found, next_file)
         yield _event("review_diff", diff.model_dump_json())
     yield _event("result", checked.model_dump_json())
 

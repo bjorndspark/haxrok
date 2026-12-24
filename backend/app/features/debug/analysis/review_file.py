@@ -126,6 +126,26 @@ def next_file(
     )
 
 
+def compare(
+    baseline: Baseline,
+    project: str,
+    run_id: str,
+    date: datetime,
+    found: Sequence[FindingKey],
+    analysis: CheckedAnalysis,
+    wiring: Sequence[WiringFinding],
+    warnings: Sequence[PinWarning],
+    calculations: Sequence[Calculation],
+) -> ReviewDiff:
+    """This run's findings against the baseline (``diff``), with the next
+    review file (``next_file``), which carries the baseline's waivers."""
+    waivers = baseline.file.waivers if baseline.file else []
+    file = next_file(
+        project, run_id, date, found, analysis, wiring, warnings, calculations, waivers
+    )
+    return diff(baseline, found, file)
+
+
 def diff(baseline: Baseline, found: Sequence[FindingKey], next: ReviewFile) -> ReviewDiff:
     """This run's model issues (``found``, in rank order) against the
     baseline, the waivers of ``next`` that find a finding, and ``next`` to

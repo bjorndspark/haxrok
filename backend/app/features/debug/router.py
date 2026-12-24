@@ -22,6 +22,7 @@ from app.features.debug.circuit import power
 from app.features.debug.datasheets.datasheet import Datasheets, DatasheetStore, HttpFetcher
 from app.features.debug.datasheets.facts import FactReader, RedisFactsCache
 from app.features.debug.kicad.cli import KicadCli
+from app.features.debug.kicad.project import check_upload_size
 from app.features.debug.schemas import (
     Analysis,
     AskAnswer,
@@ -146,18 +147,14 @@ async def analyze(
             'battery must be a voltage, "3.7", or a range, "3.0-4.2", within 0-60 V.',
             field="battery",
         ) from e
-    if len(files) > settings.DEBUG_MAX_FILES:
-        raise BadRequestError(f"Too many files; at most {settings.DEBUG_MAX_FILES}.")
+    check_upload_size(len(files), 0)
 
     raw: list[tuple[str, bytes]] = []
     total = 0
     for f in files:
         data = await f.read()
         total += len(data)
-        if total > settings.DEBUG_MAX_UPLOAD_BYTES:
-            raise BadRequestError(
-                f"The schematics add up to more than {settings.DEBUG_MAX_UPLOAD_BYTES // 2**20} MB."
-            )
+        check_upload_size(len(files), total)
         raw.append((f.filename or "", data))
 
     fetcher = HttpFetcher()

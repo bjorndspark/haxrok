@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from app.core.config import settings
 from app.core.errors import BadRequestError
 
 # SPICE model files a symbol's ``Sim.Library`` can name; read by
@@ -43,6 +44,17 @@ class Project:
         schematic for DRC's schematic parity."""
         path = str(PurePosixPath(self.root).with_suffix(BOARD_SUFFIX))
         return path if path in self.files else None
+
+
+def check_upload_size(files: int, size: int) -> None:
+    """Refuse a project with too many files or too many bytes
+    (``DEBUG_MAX_FILES``, ``DEBUG_MAX_UPLOAD_BYTES``)."""
+    if files > settings.DEBUG_MAX_FILES:
+        raise BadRequestError(f"Too many files; at most {settings.DEBUG_MAX_FILES}.")
+    if size > settings.DEBUG_MAX_UPLOAD_BYTES:
+        raise BadRequestError(
+            f"The schematics add up to more than {settings.DEBUG_MAX_UPLOAD_BYTES // 2**20} MB."
+        )
 
 
 def normalize_paths(raw: list[tuple[str, bytes]]) -> dict[str, bytes]:

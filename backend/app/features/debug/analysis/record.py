@@ -33,7 +33,7 @@ import hashlib
 import json
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -126,6 +126,20 @@ def load(path: Path) -> list[dict[str, Any]]:
     """A record's lines, in order: ``{"at", "kind", "data"}`` each."""
     with path.open(encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def last(
+    lines: Sequence[dict[str, Any]],
+    kind: str,
+    match: Callable[[dict[str, Any]], bool] = lambda data: True,
+) -> dict[str, Any]:
+    """The data of the last line of ``kind`` that ``match`` accepts. Raises
+    ``ValueError`` when there is none."""
+    found = [line["data"] for line in lines if line["kind"] == kind and match(line["data"])]
+    if not found:
+        raise ValueError(f"the record has no {kind} line")
+    data: dict[str, Any] = found[-1]
+    return data
 
 
 def new_run_id() -> str:

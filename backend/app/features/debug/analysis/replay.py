@@ -7,7 +7,7 @@ comparison. After a change to the checker, it shows which recorded claims
 it now labels differently, in seconds instead of a new run's minutes.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,9 +48,9 @@ def replay(lines: Sequence[dict[str, Any]]) -> Replay:
     """Check a record's structured answer again and compare it with the
     result it sent. Raises ``ValueError`` for a record with no context,
     structured answer or result (a run that failed or was cut off)."""
-    ctx = _one(lines, "context", lambda d: True)
-    answer = _one(lines, "model", lambda d: d.get("name") == "debug_analysis")
-    sent = _one(lines, "event", lambda d: d.get("event") == "result")
+    ctx = record.last(lines, "context")
+    answer = record.last(lines, "model", lambda d: d.get("name") == "debug_analysis")
+    sent = record.last(lines, "event", lambda d: d.get("event") == "result")
     recorded = record.evidence_context(ctx)
     result = diagram.checked(
         Analysis[Claim].model_validate(answer["answer"]),
@@ -68,11 +68,11 @@ def compare(before: CheckedAnalysis, after: CheckedAnalysis) -> Replay:
         ClaimChange(
             where=where,
             text=(new.get(where) or old[where]).text,
-            before=_label(old.get(where)),
-            after=_label(new.get(where)),
+            before=label(old.get(where)),
+            after=label(new.get(where)),
         )
         for where in dict.fromkeys([*old, *new])
-        if _label(old.get(where)) != _label(new.get(where))
+        if label(old.get(where)) != label(new.get(where))
     ]
     old_problems = [f"{p.where}: {p.message}" for p in before.problems]
     new_problems = [f"{p.where}: {p.message}" for p in after.problems]
@@ -88,24 +88,13 @@ def compare(before: CheckedAnalysis, after: CheckedAnalysis) -> Replay:
     )
 
 
-def _one(
-    lines: Sequence[dict[str, Any]], kind: str, match: Callable[[dict[str, Any]], bool]
-) -> dict[str, Any]:
-    """The last line of ``kind`` whose data ``match`` accepts."""
-    found = [line["data"] for line in lines if line["kind"] == kind and match(line["data"])]
-    if not found:
-        raise ValueError(f"the record has no {kind} line for a replay")
-    data: dict[str, Any] = found[-1]
-    return data
-
-
 def _claims(result: CheckedAnalysis) -> dict[str, CheckedClaim]:
     return {
         f"{h.id} claim {i}": c for h in result.hypotheses for i, c in enumerate(h.claims, start=1)
     }
 
 
-def _label(claim: CheckedClaim | None) -> str | None:
+def label(claim: CheckedClaim | None) -> str | None:
     """``schematic``, or ``none (downgraded from schematic: <reason>)``;
     ``None`` for no claim."""
     if claim is None:
