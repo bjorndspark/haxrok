@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from app.core.errors import UpstreamError
-from app.features.debug import facts, pdf, pins, prompt
+from app.features.debug import facts, pdf, prompt
+from app.features.debug.circuit import pins
 from app.features.debug.evidence import EvidenceContext, check_claim
 from app.features.debug.facts import FactReader
 from app.features.debug.kicad.design import Design, Node, Part

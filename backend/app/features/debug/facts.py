@@ -31,7 +31,8 @@ from app.core.ai import cache as ai_cache
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
-from app.features.debug import pdf, pins, prompt
+from app.features.debug import pdf, prompt
+from app.features.debug.circuit import pins
 from app.features.debug.kicad.design import Design, Part
 from app.features.debug.schemas import (
     AppPart,

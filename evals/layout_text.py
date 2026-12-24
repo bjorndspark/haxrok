@@ -21,7 +21,8 @@ import sys
 
 from app_prompts import parse_compact  # same directory: /evals
 
-from app.features.debug import calc, layout, power
+from app.features.debug import calc, layout
+from app.features.debug.circuit import power
 from app.features.debug.kicad.board import parse
 from app.features.debug.kicad.design import parse_drc
 

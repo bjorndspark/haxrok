@@ -30,10 +30,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from app.features.debug.calc import is_ground
+from app.features.debug.circuit.states import enable_pins, resistors_on
+from app.features.debug.circuit.values import is_ground
 from app.features.debug.kicad.design import Design, is_ic
 from app.features.debug.schemas import Calculation, PowerPart, PowerTree, SequencingFact
-from app.features.debug.states import enable_pins, resistors_on
 
 # A power-good output, by its pin function: PG, PGOOD, POK, PWRGD, PWR_GOOD.
 _POWER_GOOD = re.compile(r"P_?GOOD|PG\d*|POK|PWR_?GD|PWR_?GOOD|PWROK", re.IGNORECASE)

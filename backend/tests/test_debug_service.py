@@ -16,8 +16,9 @@ import pytest
 from app.core.clock import FakeClock, SystemClock, set_clock
 from app.core.config import settings
 from app.core.errors import BadRequestError, UpstreamError
-from app.features.debug import diagram, evidence, pins, prompt, record, replay, router, service
+from app.features.debug import diagram, evidence, prompt, record, replay, router, service
 from app.features.debug.calc import lookup as calc_lookup
+from app.features.debug.circuit import pins
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.cli import KicadOutput
@@ -2162,7 +2163,7 @@ async def test_ask_result_with_a_run_id_records_the_turn(client, monkeypatch, fa
 
 
 def test_resistor_values_parse_in_kicad_styles():
-    from app.features.debug.calc import named_voltage, parse_farads, parse_ohms
+    from app.features.debug.circuit.values import named_voltage, parse_farads, parse_ohms
 
     assert parse_ohms("22k1R 1%") == 22100
     assert parse_ohms("4k7") == 4700
@@ -2193,7 +2194,8 @@ def _buck(top: str, bottom: str) -> Design:
 
 
 def test_a_swapped_feedback_divider_is_flagged():
-    from app.features.debug import calc, reference
+    from app.features.debug import calc
+    from app.features.debug.circuit import reference
 
     swapped = calc.lookup(_buck("22k1", "100k"))
     assert len(swapped) == 1 and swapped[0].flagged
@@ -2600,7 +2602,8 @@ def _ams1117(vin_net: str, value: str = "AMS1117-3.3") -> Design:
 
 
 def test_ams1117_dropout_is_calculated_and_flagged_below_the_typical_dropout():
-    from app.features.debug import calc, reference
+    from app.features.debug import calc
+    from app.features.debug.circuit import reference
 
     (ok,) = [c for c in calc.lookup(_ams1117("+5V")) if c.kind == "dropout"]
     assert not ok.flagged and ok.value == pytest.approx(1.7)
@@ -2620,7 +2623,7 @@ def test_ams1117_dropout_is_calculated_and_flagged_below_the_typical_dropout():
 
 
 def test_ch340_notes_are_found():
-    from app.features.debug import reference
+    from app.features.debug.circuit import reference
 
     design = _design({"U1": ("CH340C", "Interface_USB:CH340C")}, {"+5V": ["U1.16(VCC)"]})
     notes = reference.lookup(design)

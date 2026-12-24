@@ -26,10 +26,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from app.features.debug.calc import is_ground
+from app.features.debug.circuit.pins import pin_order
+from app.features.debug.circuit.power import to_volts, volts
+from app.features.debug.circuit.values import is_ground
 from app.features.debug.kicad.design import Design
-from app.features.debug.pins import pin_order
-from app.features.debug.power import to_volts, volts
 from app.features.debug.schemas import Calculation, LimitFact, LimitKind, PowerRail, PowerTree
 
 # Rail and limit values are rounded to mV: a 3.3 V rail on a 3.3 V maximum

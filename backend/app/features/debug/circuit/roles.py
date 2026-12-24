@@ -23,7 +23,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from app.features.debug.calc import is_ground, named_voltage
+from app.features.debug.circuit.values import is_ground, named_voltage
 from app.features.debug.kicad.design import Design, Label, Node, is_ic, is_inductor, short_net_name
 from app.features.debug.schemas import AppPart, ErcEntry, PinRole, WiringFinding, WiringFix
 

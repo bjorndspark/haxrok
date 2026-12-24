@@ -25,7 +25,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from app.features.debug import roles
+from app.features.debug.circuit import roles
 from app.features.debug.kicad.design import Design, Label, Part, is_ic
 from app.features.debug.schemas import (
     AppPart,

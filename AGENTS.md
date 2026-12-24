@@ -179,4 +179,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `014-debug-package-layers.md`: step 3.
+1. `014-debug-package-layers.md`: step 4.

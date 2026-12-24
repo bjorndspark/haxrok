@@ -25,9 +25,9 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.features.debug.calc import format_ohms, is_ground, parse_ohms
+from app.features.debug.circuit.power import volts
+from app.features.debug.circuit.values import format_ohms, is_ground, parse_ohms
 from app.features.debug.kicad.design import Design
-from app.features.debug.power import volts
 from app.features.debug.schemas import Calculation, PowerRail, PowerTree
 
 # Above this share of its rating a part is listed as "may fail".

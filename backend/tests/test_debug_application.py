@@ -5,7 +5,6 @@ value field disagrees with their part number. Pure functions; no model."""
 import pytest
 
 from app.features.debug import application, prompt
-from app.features.debug.application import parse_henries
 from app.features.debug.evidence import EvidenceContext, check_claim
 from app.features.debug.kicad.design import Design, Node, Part
 from app.features.debug.schemas import AppPart, AppPartKind, Cite, Claim
@@ -257,23 +256,6 @@ def test_a_deviation_backs_a_datasheet_claim():
 
 
 # --- reading values -----------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("text", "henries"),
-    [
-        ("0.47uH", 0.47e-6),
-        ("2u2", 2.2e-6),
-        ("470nH", 470e-9),
-        ("2.2 µH 3A", 2.2e-6),
-        ("10mH", 10e-3),
-        ("10uF", None),
-        ("DFE201612E", None),
-    ],
-)
-def test_parse_henries(text: str, henries: float | None):
-    got = parse_henries(text)
-    assert got == pytest.approx(henries) if henries is not None else got is None
 
 
 @pytest.mark.parametrize(

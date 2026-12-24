@@ -74,12 +74,12 @@ from dataclasses import dataclass, field, replace
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.features.debug.application import parse_henries
-from app.features.debug.calc import (
+from app.features.debug.circuit.values import (
     format_seconds,
     is_ground,
     named_voltage,
     parse_farads,
+    parse_henries,
     parse_ohms,
 )
 from app.features.debug.facts import DatasheetReading

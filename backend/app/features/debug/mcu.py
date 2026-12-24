@@ -44,7 +44,8 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from app.features.debug.calc import (
+from app.features.debug.circuit.pins import PIN_TABLE, PartPins, StrapTiming, pin_order
+from app.features.debug.circuit.values import (
     format_farads,
     format_ohms,
     format_seconds,
@@ -54,7 +55,6 @@ from app.features.debug.calc import (
     parse_ohms,
 )
 from app.features.debug.kicad.design import Design, Node, is_ic
-from app.features.debug.pins import PIN_TABLE, PartPins, StrapTiming, pin_order
 from app.features.debug.schemas import (
     BootLevel,
     Calculation,

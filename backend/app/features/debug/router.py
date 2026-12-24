@@ -16,7 +16,8 @@ from app.core.ai.structured import complete_structured
 from app.core.config import settings
 from app.core.errors import BadRequestError
 from app.core.responses import SuccessResponse, ok
-from app.features.debug import power, record, service
+from app.features.debug import record, service
+from app.features.debug.circuit import power
 from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher
 from app.features.debug.facts import FactReader, RedisFactsCache
 from app.features.debug.kicad.cli import KicadCli

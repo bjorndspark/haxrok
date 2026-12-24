@@ -28,10 +28,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from app.features.debug import calc
+from app.features.debug.circuit import values
+from app.features.debug.circuit.power import is_supply_pin, is_switch_pin
 from app.features.debug.kicad.board import Board, Fill, Pad, Point
 from app.features.debug.kicad.design import Design, is_ic, is_inductor, short_net_name
-from app.features.debug.power import is_supply_pin, is_switch_pin
 from app.features.debug.schemas import DrcEntry, LayoutFact, PowerTree
 
 DECOUPLING_MM = 5.0
@@ -90,7 +90,7 @@ def _decoupling(design: Design, board: Board, tree: PowerTree) -> list[LayoutFac
                 for n in nodes
                 if n.ref.rstrip("0123456789") == "C"
                 and len(pins_of.get(n.ref, [])) == 2
-                and any(calc.is_ground(net) for _, net in pins_of[n.ref])
+                and any(values.is_ground(net) for _, net in pins_of[n.ref])
             },
             key=_ref_key,
         )
@@ -410,8 +410,8 @@ def _ground_fact(
     who = f"{ic} (switching regulator, {sw_pin})" + (
         f" and {' and '.join(inductors)}" if inductors else ""
     )
-    zones = [z for z in board.zones if calc.is_ground(z.net) and under in z.layers]
-    fills = [f for f in board.fills if calc.is_ground(f.net) and f.layer == under]
+    zones = [z for z in board.zones if values.is_ground(z.net) and under in z.layers]
+    fills = [f for f in board.fills if values.is_ground(f.net) and f.layer == under]
 
     def fact(value: float | None, flagged: bool, text: str) -> LayoutFact:
         return LayoutFact(

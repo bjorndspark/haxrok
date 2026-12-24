@@ -16,7 +16,7 @@ before the board is built: no symptoms, look for design mistakes.
 user's language; the diagnosis stays English, since it is internal reasoning.
 """
 
-from app.features.debug.power import format_power
+from app.features.debug.circuit.power import format_power
 from app.features.debug.schemas import (
     AskTurn,
     CheckedAnalysis,

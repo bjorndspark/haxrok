@@ -35,12 +35,13 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from app.features.debug.calc import (
+from app.features.debug.circuit.values import (
     format_farads,
     format_ohms,
     is_ground,
     named_voltage,
     parse_farads,
+    parse_henries,
     parse_ohms,
 )
 from app.features.debug.kicad.design import Design, Part, is_inductor, short_net_name
@@ -293,10 +294,6 @@ def _pin(design: Design, ref: str, pin: str) -> str:
 
 # --- values -------------------------------------------------------------------------
 
-# "2.2uH", "2u2", "470nH", "0.47 µH 3A"; m is milli here (no one writes mega-henries).
-_HENRIES = re.compile(r"\s*(\d+(?:\.\d+)?)\s*([pnuµμm])(\d*)H?\b", re.IGNORECASE)
-_HENRY_MULT = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6, "m": 1e-3}
-
 # An "R as decimal point" inductance code in µH: 2R2, 1R0, R47. Digits on
 # both sides are bounded so "SRR1260" or "0R47" inside a longer number don't
 # read as a code.
@@ -315,18 +312,6 @@ _PREFIX = {
     "M": 1e6,
 }
 _BASE: dict[AppPartKind, str] = {"resistor": "Ω", "capacitor": "F", "inductor": "H"}
-
-
-def parse_henries(value: str) -> float | None:
-    """An inductor's value field in henries ("2.2uH", "2u2"); None otherwise."""
-    m = _HENRIES.match(value)
-    if not m:
-        return None
-    whole, mult, frac = m.groups()
-    if frac and "." in whole:
-        return None
-    key = mult if mult in {"µ", "μ", "m"} else mult.lower()
-    return float(f"{whole}.{frac}" if frac else whole) * _HENRY_MULT[key]
 
 
 def _value(kind: AppPartKind, part: Part) -> float | None:

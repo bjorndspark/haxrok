@@ -49,16 +49,8 @@ sys.path.insert(0, "/app")
 from app.core.ai.chat import complete_text  # noqa: E402
 from app.core.ai.structured import complete_structured  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.features.debug import (  # noqa: E402
-    calc,
-    context,
-    evidence,
-    pins,
-    prompt,
-    reference,
-    spice_circuits,
-    spice_convert,
-)
+from app.features.debug import calc, context, evidence, prompt, spice_circuits, spice_convert  # noqa: E402
+from app.features.debug.circuit import pins, reference  # noqa: E402
 from app.features.debug.datasheet import Datasheets, DatasheetStore, HttpFetcher  # noqa: E402
 from app.features.debug.facts import DatasheetReading, FactReader, RedisFactsCache  # noqa: E402
 from app.features.debug.kicad.board import parse as parse_board  # noqa: E402

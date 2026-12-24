@@ -41,16 +41,14 @@ from app.features.debug import (
     keys,
     layout,
     mcu,
-    pins,
-    power,
     prompt,
     record,
-    reference,
     review_file,
     spice,
     spice_circuits,
     spice_convert,
 )
+from app.features.debug.circuit import pins, power, reference
 from app.features.debug.datasheet import DatasheetFinder
 from app.features.debug.facts import DatasheetReading, FactReader
 from app.features.debug.kicad.board import Board

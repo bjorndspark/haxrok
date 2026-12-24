@@ -148,7 +148,7 @@ folder, in the same test. A line limit alone would have passed 35 of today's
 |---|---|---|
 | 1 | The snapshot has a baseline, and `schemas/` is a package | done |
 | 2 | `kicad/` holds the KiCad import | done |
-| 3 | `circuit/` holds what the netlist says | proposed |
+| 3 | `circuit/` holds what the netlist says | done |
 | 4 | `circuit/calculations/` has one module per group of calculation kinds | proposed |
 | 5 | `datasheets/` holds the datasheets and their facts | proposed |
 | 6 | `spice/` holds the RC simulations, the runners and the vendor models | proposed |
@@ -231,7 +231,7 @@ Bugs found: The rest: the moved imports in `evals/app_prompts.py` were out of
 order, which `make lint` doesn't cover; sorted by hand. Round 1 (claude,
 Opus 5.6, started from the session): no findings.
 
-## 3. `circuit/` holds what the netlist says
+## 3. `circuit/` holds what the netlist says: done
 
 - `values.py` takes the value parsing and formatting, `named_voltage` and
   `is_ground` from `calc.py`, and `parse_henries` from `application.py`.
@@ -239,6 +239,34 @@ Opus 5.6, started from the session): no findings.
   their tests.
 
 **Check:** as step 2.
+
+Decided (2026-12-24), default taken in loop: `calc.py` imports `_short` from
+`circuit/values.py` until step 4 splits `calc.py`, because `is_ground` and
+two calculations in `calc.py` use `_short`.
+Decided (2026-12-24), default taken in loop: `layout.py` calls
+`values.is_ground` where it called `calc.is_ground`, a changed module path.
+Decided (2026-12-24), default taken in loop: `test_parse_henries` moves to
+`backend/tests/debug/circuit/test_values.py`. The other test of `values.py`,
+`test_resistor_values_parse_in_kicad_styles`, stays in
+`test_debug_service.py` until step 10.
+Proposed: `_short` in `circuit/values.py` does the same as `short_net_name`
+in `kicad/design.py`; replace `_short` after step 10, when function bodies may
+change.
+
+**Checks:** `check.sh` gave the 2 differences of step 2 before the move. After
+the move `check.sh` gave 8 differences: the same 2, `calc.is_ground` turned
+into `values.is_ground` in 2 functions of `layout.py`, and the import inside 4
+tests of `test_debug_service.py`. All 8 are module paths. The five scripts
+loaded. `make lint` and `make test` passed (566 backend, 68 frontend), each
+sub-target run on its own.
+Copies: a search for a name defined twice in `circuit/` found `_head`, `_norm`,
+`_ref_head`, `_ref_key` and `lookup`, all there before the move; the search for
+`_short` found `short_net_name` (`kicad/design.py:148`, above). Names: a search
+for imports of the five old module paths in `backend/` and `evals/` found no
+match.
+Bugs found: `application.py` used `parse_henries` without importing it after
+the move; `make lint` and `make test` failed, and the import was added.
+Round 1 (claude, Opus 5.6, started from the session): no findings.
 
 ## 4. `circuit/calculations/` has one module per group of calculation kinds
 

@@ -23,16 +23,13 @@ from app.features.debug import (
     esd,
     layout,
     mcu,
-    pins,
-    power,
     prompt,
     ratings,
-    reference,
-    roles,
     sequencing,
     spice_circuits,
     voltage,
 )
+from app.features.debug.circuit import pins, power, reference, roles
 from app.features.debug.evidence import EvidenceContext
 from app.features.debug.facts import DatasheetReading
 from app.features.debug.kicad.board import Board
