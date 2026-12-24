@@ -1,0 +1,294 @@
+# Plan 014: The debug package in layers
+
+| Date | Updated | Status | Tracking | Related |
+|---|---|---|---|---|
+| 2026-12-24 | 2026-12-24 | proposed | — | `AGENTS.md` ("Structure", "Rules"), `DECISIONS.md` ("Conventions over enforcement"), `013-pcb-checks.md` (the last plan to add modules here) |
+
+`backend/app/features/debug/` holds 38 Python files side by side. Three of
+them are over 1,000 lines, and nothing in the folder shows which module may
+import which. Its tests have the same shape: 28 files in `backend/tests/`,
+one of them 2,663 lines. This plan moves the code into folders along the
+layers its imports already have. It changes no behaviour.
+
+The cause is in `AGENTS.md`:
+
+- "One package per feature: `schemas.py` (Pydantic), `service.py` (logic and
+  orchestration), `router.py` (thin)." The rule doesn't say what a feature
+  does when it outgrows those three files, so each new check became one more
+  file beside them.
+- "**Features never import other features.**" Debug is the app's only
+  feature besides `logs`, so everything the app does lands in it.
+- `AGENTS.md` has no line limit and no folder limit.
+
+**Measure.** Tracked `.py`, `.ts`, `.tsx`, `.js`, `.sh` and `.css` files,
+tests included, on 2026-12-24. Files over 1,000 lines:
+
+| File | Lines |
+|---|---|
+| `backend/tests/test_debug_service.py` | 2,663 |
+| `backend/app/features/debug/spice_circuits.py` | 1,975 |
+| `backend/tests/test_debug_spice_circuits.py` | 1,415 |
+| `backend/app/features/debug/calc.py` | 1,347 |
+| `backend/app/features/debug/schemas.py` | 1,249 |
+| `frontend/src/features/debug/present.test.ts` | 1,179 |
+
+The five largest under 1,000: `messages.ts` (978), `present.ts` (948),
+`prompt.py` (760), `types.ts` (736) and `service.py` (689). Folders with more
+than 20 source files: `backend/app/features/debug/` (38) and `backend/tests/`
+(28). The next largest is `frontend/src/features/debug/components/` (15).
+
+**Imports.** `schemas` is imported by 31 modules, `design` by 26 and `calc`
+by 15, so they are the bottom. `service` imports 23 modules and `context` 20,
+so they are the top. In between, the checks (`esd`, `mcu`, `ratings`,
+`sequencing`, `voltage`, …) never import each other. Most users of `calc`
+want only its value parsing and `is_ground`, not its calculations.
+
+**Names.** The folders use words the code has: KiCad, datasheets, SPICE,
+checks, and `Analysis` for what the model returns. `calc.py` splits along
+`Calculation.kind`; `spice_circuits.py` along its own section comments
+(datasheet facts, the circuit, decks, verdicts, running); `schemas.py` along
+its section comments (model output, datasheet facts, checked output, …). The
+top folder isn't called `review`, because `review` is a mode (`Mode`).
+
+**Cycles found.** None between modules. Three between the folders below, each
+broken by moving a function down:
+
+- `spice_circuits` imports `application.parse_henries`, a parser in a check.
+  `parse_henries` moves to `circuit/values.py`.
+- `budget`, a check, imports `ratings` and `scaled` from `spice_circuits`.
+  Both read only datasheet facts, and move to `datasheets/regulator.py` with
+  `Ratings`, `ramp` and `supply_range`.
+- `facts` imports the datasheet prompt from `prompt`, which imports `power`.
+  `DATASHEET_FACTS` and `build_datasheet_message` move to
+  `datasheets/prompt.py`.
+
+A script that gave each top-level name its new module, and read today's
+imports and calls through that mapping, found no cycle and no import outside
+the table below.
+
+The layer order, bottom first. A folder imports only what its row lists; the
+modules of one folder may import each other.
+
+| Folder | Holds | Imports |
+|---|---|---|
+| `schemas/` | The feature's Pydantic models | — |
+| `kicad/` | `project`, `cli` (was `kicad`), `design`, `board` | `schemas` |
+| `circuit/` | `values` (from `calc`), `roles`, `pins`, `states`, `power`, `reference` | `schemas`, `kicad` |
+| `circuit/calculations/` | The rest of `calc`: `nodes`, `regulator`, `led`, `i2c`, `rc`, `overvoltage`, `decoupling`, `usb_cc`, `enable`, `uart`, `lookup` | `schemas`, `kicad`, `circuit` |
+| `datasheets/` | `datasheet`, `pdf`, `facts`, `prompt`, `regulator` | `schemas`, `kicad`, `circuit` |
+| `checks/` | `application`, `budget`, `esd`, `layout`, `mcu`, `ratings`, `sequencing`, `voltage` | `schemas`, `kicad`, `circuit`, `datasheets` |
+| `spice/` | `runner`, `rc` and `ngspice` (from `spice`), `cache`, `models`, `convert` | `schemas`, `kicad`, `circuit`, `circuit/calculations`, `datasheets` |
+| `spice/regulators/` | `spice_circuits`: `types`, `cut`, `mux`, `decks`, `verdicts`, `run` | `schemas`, `kicad`, `circuit`, `circuit/calculations`, `datasheets`, `spice` |
+| `analysis/` | `context`, `prompt`, `evidence`, `diagram`, `keys`, `record`, `replay`, `review_file` | every folder above |
+| the root | `service.py`, `router.py` | every folder above |
+
+Tests move with their modules. The pattern is that
+`backend/tests/debug/<path>/test_<module>.py` mirrors
+`backend/app/features/debug/<path>/<module>.py`. Outside the pattern:
+
+- `backend/tests/golden/` stays; the tests that read it change their path.
+- `test_ai_cache.py`, `test_health.py`, `test_logs.py`, `test_middleware.py`
+  and `conftest.py` stay in `backend/tests/`.
+- `backend/tests/debug/fakes.py` holds the fakes and boards several test files
+  share, and mirrors no module.
+- `backend/tests/debug/test_service_ask.py` is a second test file for
+  `service.py`.
+
+**The snapshot.** Every step from 1 to 10 is checked with one script,
+`data/plan-014/snapshot.py`. `data/` is ignored by git, mounted in the
+backend container, and still there in the next session, which a session's
+scratchpad isn't. The script writes JSON with sorted keys:
+
+- the source of every top-level function, class and constant in the debug
+  package, and of every test, keyed by its name without the module path. Each
+  key holds a sorted list, because several modules have a `check` or a
+  `_head`;
+- the app's OpenAPI document, and the JSON schemas of `Analysis[Claim]` and
+  `DatasheetFacts`, which are sent to the model;
+- the collected test names with their parameters.
+
+Step 1 writes `data/plan-014/baseline.json` before it moves anything. A
+difference other than a module path is a bug in the step.
+
+**Rules for steps 1 to 10.** The only changed lines are imports, module
+docstrings, loggers and, in tests, monkeypatch targets and the path to
+`golden/`. A function that would have to import upward moves to the folder
+that holds what it reads, and the step records it. No old path keeps a
+re-export. `evals/` and `backend/scripts/` import the debug package but
+`mypy app` and the tests don't cover them, so each step also runs, in the
+backend container, `app_prompts.py`, `scorecard.py`, `replay.py` and
+`spice_corpus.py` with `--help`, and imports `layout_text.py`.
+
+The next plans to draft: `frontend/src/features/debug/` (`present.test.ts`
+is over 1,000 lines, `present.ts` and `messages.ts` just under).
+
+Decided (2026-12-24): `schemas/__init__.py` re-exports every model. It is the
+feature's contract, 31 modules import it, and `from app.features.debug.schemas
+import X` stays the one way to import a model. Every other folder has an empty
+`__init__.py`. Rejected: no re-exports (step 1 would touch all 31 modules).
+Decided (2026-12-24): each test file moves in the step that moves its module.
+Rejected: tests stay in place (`backend/tests/` would keep 28 files whose
+names no longer match the code).
+Decided (2026-12-24): a test enforces the layer order (step 11), and step 11
+updates `DECISIONS.md` ("Conventions over enforcement"), which rejected import
+contracts because "the flat structure leaves little to enforce"; the structure
+is no longer flat. Rejected: the table in `AGENTS.md` only, with drift caught
+in review.
+Decided (2026-12-24): the line limit is 800 lines for every `.py` file in
+`backend/app/` and `backend/tests/`, tests counted, checked by
+`backend/tests/test_structure.py` (step 12). The largest file after the split
+is `service.py` (689). The frontend joins with its own plan. Rejected: 1,000
+(files could grow by almost half first); 600 (`service.py` and `power.py`
+would need more splits); no limit.
+Decided (2026-12-24): the folder limit is 20 Python files directly in one
+folder, in the same test. A line limit alone would have passed 35 of today's
+38 files. Rejected: 15 (`circuit/calculations/` starts with 12); no limit.
+
+| Step | What | |
+|---|---|---|
+| 1 | The snapshot has a baseline, and `schemas/` is a package | proposed |
+| 2 | `kicad/` holds the KiCad import | proposed |
+| 3 | `circuit/` holds what the netlist says | proposed |
+| 4 | `circuit/calculations/` has one module per group of calculation kinds | proposed |
+| 5 | `datasheets/` holds the datasheets and their facts | proposed |
+| 6 | `spice/` holds the RC simulations, the runners and the vendor models | proposed |
+| 7 | `spice/regulators/` replaces `spice_circuits.py` | proposed |
+| 8 | `checks/` holds the checks | proposed |
+| 9 | `analysis/` holds the model's input and its checked answer | proposed |
+| 10 | `test_debug_service.py` is split along the modules it tests | proposed |
+| 11 | A test fails on an import the layer order doesn't allow | proposed |
+| 12 | `AGENTS.md` says how a feature grows, and a check holds the limits | proposed |
+
+## 1. The snapshot has a baseline, and `schemas/` is a package
+
+- The uncommitted change to `mcu.py` and `test_debug_mcu.py` is committed
+  first, so that the baseline includes it.
+- Write `data/plan-014/snapshot.py` and `data/plan-014/baseline.json`.
+- `schemas.py` becomes `schemas/`, split along its section comments:
+  `vocabulary` (with `_Strict`), `model_output`, `datasheet_facts`, `checked`,
+  `power`, `simulation`, `review_file`, `summary`, `events` and `requests`.
+
+**Check:** `snapshot.py` compared with `baseline.json` shows no difference,
+before and after the move; a word changed by hand in one function shows up.
+The five scripts load. `make lint` and `make test` pass.
+
+## 2. `kicad/` holds the KiCad import
+
+- `project.py`, `design.py` and `board.py` move; `kicad.py` becomes `cli.py`.
+- `test_debug_board.py` moves, and the parser tests in `test_debug.py` go to
+  `test_design.py` and `test_cli.py`.
+
+**Check:** the snapshot shows no difference; the five scripts load; `make
+lint` and `make test` pass.
+
+## 3. `circuit/` holds what the netlist says
+
+- `values.py` takes the value parsing and formatting, `named_voltage` and
+  `is_ground` from `calc.py`, and `parse_henries` from `application.py`.
+- `roles.py`, `pins.py`, `states.py`, `power.py` and `reference.py` move with
+  their tests.
+
+**Check:** as step 2.
+
+## 4. `circuit/calculations/` has one module per group of calculation kinds
+
+- `nodes.py` holds the helpers and pin-name patterns several kinds share.
+- `lookup.py` holds `lookup` and `format_calculations`, and imports the rest.
+- The modules between them, by `Calculation.kind`: `regulator`
+  (`regulator_output`, `charge_current`, `dropout`), `led` (`led_current`),
+  `i2c` (`i2c_pullup`), `rc` (`rc_delay`, `divider`), `overvoltage`
+  (`overvoltage_pullup`), `decoupling`, `usb_cc`, `enable` (`enable_pin`) and
+  `uart`.
+
+**Check:** as step 2, and `calc.py` is gone.
+
+## 5. `datasheets/` holds the datasheets and their facts
+
+- `datasheet.py`, `pdf.py` and `facts.py` move with their tests.
+- `prompt.py` takes the datasheet prompt from the debug `prompt.py`.
+- `regulator.py` takes the datasheet-facts section of `spice_circuits.py`,
+  without `regulator_of`, which reads the netlist and stays for `cut.py`.
+
+**Check:** as step 2.
+
+## 6. `spice/` holds the RC simulations, the runners and the vendor models
+
+- `spice.py` splits in three, bottom first: `runner.py` (the `SpiceRunner`,
+  `SpiceLoader` and `ModelRunner` protocols, `Log`, `Run`), `rc.py` (the RC
+  decks and results) and `ngspice.py` (`Ngspice`, which calls `rc.netlist`).
+- `spice_cache.py`, `spice_models.py` and `spice_convert.py` become
+  `cache.py`, `models.py` and `convert.py`, with their tests.
+
+**Check:** as step 2.
+
+## 7. `spice/regulators/` replaces `spice_circuits.py`
+
+- `types.py` holds the dataclasses, and the constants and number formatting
+  several modules share, below all the others.
+- Above it: `cut.py` (the circuit cut out of the netlist), then `mux.py` (the
+  mux probe) and `decks.py` (`plan` and the decks), `verdicts.py`, and
+  `run.py` (`simulate`) on top.
+- `test_debug_spice_circuits.py` splits the same way; its ratings tests go to
+  `backend/tests/debug/datasheets/test_regulator.py`.
+
+**Check:** as step 2, and `spice_circuits.py` is gone.
+
+## 8. `checks/` holds the checks
+
+- `application.py`, `budget.py`, `esd.py`, `layout.py`, `mcu.py`,
+  `ratings.py`, `sequencing.py` and `voltage.py` move with their tests.
+
+**Check:** as step 2.
+
+## 9. `analysis/` holds the model's input and its checked answer
+
+- `context.py`, `prompt.py`, `evidence.py`, `diagram.py`, `keys.py`,
+  `record.py`, `replay.py` and `review_file.py` move with their tests. What is
+  left of `test_debug.py` becomes `test_evidence.py`.
+
+**Check:** as step 2, and the debug folder's root holds only `__init__.py`,
+`service.py` and `router.py`.
+
+## 10. `test_debug_service.py` is split along the modules it tests
+
+- Its section comments name most targets: upload to `kicad/test_project.py`,
+  pin table to `circuit/test_pins.py`, spice to `spice/test_rc.py` and
+  `spice/test_ngspice.py`, route to `test_router.py`, reference designs to
+  `circuit/test_reference.py` and `circuit/calculations/`.
+- The service section keeps `test_service.py`, without the ask and what-if
+  tests (`test_service_ask.py`) and the record and replay tests
+  (`analysis/test_record.py`, `analysis/test_replay.py`).
+- The shared fakes and boards go to `backend/tests/debug/fakes.py`.
+
+**Check:** as step 2, and the snapshot has the same collected test names.
+
+## 11. A test fails on an import the layer order doesn't allow
+
+- `backend/tests/test_structure.py` holds the layer table, reads each debug
+  module's imports with `ast`, function-level imports included, and fails with
+  `<file>:<line> imports <folder>`. A folder missing from the table fails too.
+- `DECISIONS.md` ("Conventions over enforcement") is updated.
+
+**Check:** the test passes; with an import of `analysis.context` added by hand
+to `kicad/design.py`, inside a function, the test fails and names the file
+and line; the import is removed again.
+
+## 12. `AGENTS.md` says how a feature grows, and a check holds the limits
+
+- "Structure": the layout tree gets the debug folders, bottom first, and
+  `backend/tests/` gets its pattern.
+- "Rules": a feature that outgrows `schemas.py`, `service.py` and `router.py`
+  splits into folders along its own names. `service.py` and `router.py` stay
+  at the root, and a folder imports only the folders below it.
+- "Rules": the line limit and the folder limit, held by
+  `backend/tests/test_structure.py`, so `make test` runs both.
+- Old file names (`calc.py`, `spice_circuits.py`, …) are updated in
+  `DECISIONS.md`, `README.md`, `evals/README.md`, comments and docstrings.
+  Older plans keep the names they were written with. The docstring of a model
+  whose JSON schema goes to the AI model isn't changed, because it is part of
+  the prompt.
+
+**Check:** the limit test fails on a file one line over the limit and on a
+folder one file over, both made in a temporary folder by the test; `rg` finds
+no old file name outside `docs/plans/` and `docs/postmortems/`; the snapshot
+differs only in docstrings; `make lint` and `make test` pass.

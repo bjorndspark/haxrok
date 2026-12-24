@@ -177,4 +177,5 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-None.
+1. `014-debug-package-layers.md`: step 1, after the uncommitted `mcu.py`
+   change is committed.
