@@ -573,6 +573,71 @@ capacitor at U1, reflow joints, swap L1 and wire J4 to the loads apart:
 none is a cut, a jumper or a drilled via, so none is linked to the
 board and none rejected. The board check is covered by tests only.
 
+### On `openai/gpt-6-luna`, 2026-12-25
+
+The app's prompts on `openai/gpt-6-luna`, the model of the Codex sweep below,
+review mode, every case 3 times
+(`results/scorecard/openai_gpt-6-luna/20261225T082426Z/`): 57 runs, 0 failed,
+211 issues, 26 unjudged. Re-judged on 2026-12-26 with the draft entries of plan
+016 step 6 (44 unjudged before). A review took 56–215 s. The sweep made 141
+model calls: 3.55M input tokens, 1.39M of them cached, and 0.89M output tokens,
+about $0.73 at OpenAI's list prices.
+
+`make eval-score` takes `AI_CHAT_MODEL` from the app's settings. This sweep set
+`AI_CHAT_MODEL` for one process instead:
+
+```sh
+docker compose exec --user $(id -u):$(id -g) -e LOG_FILE= \
+  -e AI_CHAT_MODEL=openai/gpt-6-luna \
+  backend .venv/bin/python /evals/scorecard.py --n 3 --jobs 6
+```
+
+The sweep ran after plan 016 steps 1 to 3 (commit `8faf065`), which changed the
+evidence check. The effect of the evidence check's change on the scores was not
+measured.
+
+Misses, by case kind:
+
+| Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
+|---|---|---|---|---|
+| Planted (11) | 33 | 23 | 32 | 1 |
+| Real bug (4) | 12 | 3 | 4 | 8 |
+
+Two of these scores are wrong, read by hand:
+
+- `orbit-uart-swapped` run 3 is an Auto-check miss: its #1 issue, "UART
+  transmit and receive are connected incorrectly", is the bug.
+- `enviro-node-usb-backfeed` run 2 is a false match: its #3 issue, "The +3.3V
+  rail has no on-board source shown", is not the bug.
+
+With both corrected, the planted row is 24 / 33 / 0 and the real-bug row 3 / 3 /
+9. `furby-boot-cap` is then the only real bug found, #1 in all 3 runs.
+`orbit-vdda-late` ranked its bug #2, #3 and #3, `rust-board-usb-no-esd` #2, #2
+and #4, and `usbc-buck-cin-far` #4 in every run.
+
+Issues judged wrong, per board (drafts in brackets):
+
+| Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
+|---|---|---|---|---|---|---|
+| rust-board (4 planted) | 12 | 36 | 15 | 15 | 0 | 6 |
+| orbit (4 planted) | 12 | 54 | 13 | 15 (+2) | 22 | 2 |
+| rp-micro (2 planted, 1 unmodified) | 9 | 24 | 6 | 9 | 9 | 0 |
+| `samd21-breakout-no-fault` | 3 | 12 | – | 0 | 10 | 2 |
+| `usbc-buck-no-fault` | 3 | 13 | – | 4 (+3) | 2 | 4 |
+| `usbc-buck-cin-far` | 3 | 14 | 4 | 4 (+3) | 3 | 0 |
+| `moist-sensor-no-fault` | 3 | 5 | – | 0 | 1 (+3) | 1 |
+| `furby-boot-cap` | 3 | 9 | 3 | 0 | 4 | 2 |
+| `artemia-fet-pinout` | 3 | 15 | 0 | 8 | 4 | 3 |
+| `enviro-node-usb-backfeed` | 3 | 15 | 1 | 9 (+1) | 0 (+1) | 3 |
+| `lpddr5-fb-no-divider` | 3 | 14 | 0 | 5 | 6 | 3 |
+| All | 57 | 211 | 42 | 69 (+9) | 61 (+4) | 26 |
+
+On the 4 unmodified boards (12 runs) the reviews raised 36 issues, 3 of them
+will-fail; 19 of the 36 are wrong, 3 of the 19 by drafts, and 7 are unjudged.
+The 3 will-fail issues are one claim about D1 and D2 of
+`samd21-breakout-no-fault`, raised in every run.
+The `judged.md` verdicts were not read by hand for this sweep.
+
 ## Scorecard: a coding agent
 
 `make eval-agent` (plan 015) has a coding agent review the same cases in
@@ -812,3 +877,50 @@ The match points to a tokenizer, not to one model. Other models can use the
 `gpt-oss` tokenizer would give the same numbers for any model. The main Kimi
 models and Llama were not compared: their `tokenizer.json` could not be
 downloaded.
+
+## The app beside the coding agents, 2026-12-25
+
+The last sweep of each, on the same 19 cases. The "Bug ranked" and "Real bug"
+rows count the 15 cases with an `Auto-check:`, with the Auto-check misses and the
+false matches named in each sweep's section corrected. The "Wrong" row counts the
+draft judgements too:
+
+| | App, `meta/muse-spark-1.3-contributor` | App, `openai/gpt-6-luna` | Codex, `gpt-6-luna` | Claude Code, `claude-opus-5-6` | opencode, `opencode/big-pickle` |
+|---|---|---|---|---|---|
+| Runs per case | 3 | 3 | 1 | 3 | 1 |
+| Bug ranked #1 | 27/45 (60%) | 27/45 (60%) | 9/15 (60%) | 31/45 (69%) | 11/15 (73%) |
+| Bug ranked at all | 38/45 (84%) | 36/45 (80%) | 12/15 (80%) | 40/45 (89%) | 13/15 (87%) |
+| Real bug ranked at all | 5/12 | 3/12 | 1/4 | 7/12 | 2/4 |
+| Issues per run | 3.4 | 3.7 | 2.6 | 4.5 | 3.5 |
+| Wrong, of the judged issues | 54/186 (29%) | 65/185 (35%) | 17/50 (34%) | 46/255 (18%) | 22/67 (33%) |
+| Unjudged issues | 9 | 26 | 0 | 0 | 0 |
+| Will-fail issues on the 4 unmodified boards | 9 in 12 runs | 3 in 12 runs | 0 in 4 runs | 0 in 12 runs | 3 in 4 runs |
+
+What the sweeps show:
+
+- **On `gpt-6-luna`, the app and Codex find the bug equally often.** Both find
+  only `furby-boot-cap` of the real bugs. The two sweeps differ in more than the
+  coding agent: Codex ran at reasoning effort high, and the app sends no
+  reasoning effort.
+- **Claude Code's lead over the app is small.** Claude Code's clearest
+  difference is on the unmodified boards, with no will-fail issue. The lead may
+  come from `claude-opus-5-6` and not from the coding agent. No sweep has run
+  the app on `claude-opus-5-6`: on 2026-12-25 the gateway listed no Claude model.
+- **`gpt-6-luna` shows no gain over `muse-spark-1.3-contributor` in the app.**
+  The app on `gpt-6-luna` found 3 of 12 real bugs, against 5 of 12.
+- **No sweep in the table found `artemia-fet-pinout`.** A review that finds
+  nothing doesn't clear a transistor's pinout.
+
+What the sweeps don't show:
+
+- Codex and opencode have one run per case, and there are only 4 real bugs, so a
+  difference of one or two runs can be chance.
+- The wrong shares can move: the app's two sweeps still have unjudged issues, and
+  the user hasn't confirmed the draft judgements.
+- The skill `review-board` was not scored. The skill corrects its answer after
+  `review.sh check`, and these sweeps score the first answer.
+
+Until the app has a sweep on `claude-opus-5-6`: use the app for everyday reviews
+and for debugging, and run the skill `review-board` in Claude Code as a second
+review before ordering boards. Compare each transistor's pin numbers with the
+datasheet by hand.
