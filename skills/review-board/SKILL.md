@@ -71,7 +71,13 @@ user names none, ask which folder to review.
      fact it kept only in part. When it dropped or changed some, look for the wrong page or pin number, correct it from the
      datasheet and run `facts` again, once. When the object doesn't fit
      `schema.json`, the command names the fields: fix those fields and run
-     `facts` again.
+     `facts` again;
+   - read each page listed after `pages no kept fact cites:` that you haven't
+     read yet. The command can't see which pages you read, and many pages hold
+     no fact, so the list is not an error: never cite a page only to shorten the
+     list. When a page holds a fact, add the fact to the same JSON object and
+     run `facts` again: the last run replaces the datasheet's earlier facts.
+     Note each listed page you leave unread, for the report.
 
    After the last datasheet, write `input.md` again with the facts:
 
@@ -120,7 +126,8 @@ user names none, ask which folder to review.
      your own knowledge or stayed downgraded;
    - the open questions;
    - what the review didn't cover: each IC with no datasheet or no facts, and
-     why, as `prepare` and `context` printed it; simulations, which this review
+     why, as `prepare` and `context` printed it; each datasheet page that stayed
+     unread, by IC and page number; simulations, which this review
      never runs; and the PCB, which `prepare` reads only with `--pcb`. With `--pcb`, look for
      `KiCad DRC:` in `input.md`: if it is missing, no board was read; if a
      `(not run: …)` line follows it, DRC was skipped for the reason given. Say

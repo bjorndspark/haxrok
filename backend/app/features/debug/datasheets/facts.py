@@ -39,6 +39,7 @@ from app.features.debug.schemas import (
     DatasheetFacts,
     DatasheetStatus,
     LimitFact,
+    PinFact,
     PinRole,
     PinRuleFact,
     SequencingFact,
@@ -315,6 +316,19 @@ def check(facts: DatasheetFacts, pages: set[int], board_pins: set[str]) -> Datas
     return DatasheetFacts(
         pins=kept, limits=limits, application=application, pin_rules=rules, sequencing=sequencing
     )
+
+
+def cited_pages(facts: DatasheetFacts) -> set[int]:
+    """The pages the facts were read from, a part's ``range_page`` included."""
+    every: list[PinFact | LimitFact | AppPart | PinRuleFact | SequencingFact] = [
+        *facts.pins,
+        *facts.limits,
+        *facts.application,
+        *facts.pin_rules,
+        *facts.sequencing,
+    ]
+    ranges = {a.range_page for a in facts.application if a.range_page is not None}
+    return {fact.page for fact in every} | ranges
 
 
 def _sane_timing(rule: PinRuleFact) -> PinRuleFact:

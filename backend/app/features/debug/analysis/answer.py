@@ -151,6 +151,16 @@ def unread(lines: Sequence[dict[str, Any]]) -> list[str]:
     ]
 
 
+def uncited(lines: Sequence[dict[str, Any]], ref: str) -> list[int]:
+    """The pages sent of ``ref``'s datasheet that no kept fact cites, in page
+    order. The agent may have read them and found no fact, or not read them:
+    the record can't tell. Empty when the datasheet has no facts yet."""
+    for sheet in _datasheets(lines):
+        if ref in sheet["refs"] and (read := _read_facts(lines, sheet)) is not None:
+            return sorted(set(sheet["pages"]) - facts.cited_pages(_kept(sheet, read)))
+    return []
+
+
 def reading(lines: Sequence[dict[str, Any]]) -> DatasheetReading:
     """What the agent read from the board's datasheets, each one's last
     facts, checked."""

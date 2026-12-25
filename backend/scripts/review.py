@@ -13,7 +13,8 @@ command here calls a model.
 - ``facts <run id> <ref>`` reads the facts the agent read from the ref's
   datasheet on stdin, drops those on a page that wasn't sent or about a pin
   the part doesn't have, appends them to the run's record, and prints how many
-  were kept and which datasheets are left to read.
+  were kept, the pages sent that no kept fact cites, and which datasheets have
+  no facts yet.
 - ``context <run id>`` reads the project's files again as a tar on stdin,
   refuses them when they aren't the ones ``prepare`` read, and writes
   ``input.md`` again with the datasheets' facts.
@@ -32,6 +33,7 @@ import asyncio
 import json
 import sys
 import tarfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import IO
 
@@ -201,9 +203,22 @@ def facts(run_id: str, ref: str, stdin: IO[bytes]) -> int:
         for fact in after:
             if fact not in before:
                 print(f"  kept without a wrong pin, range or value: {fact.model_dump_json()}")
-    left = answer.unread(record.load(recorder.path))
-    print(f"left to read: {', '.join(left)}" if left else "every datasheet is read; run context")
+    lines = record.load(recorder.path)
+    print(f"pages no kept fact cites: {_page_ranges(answer.uncited(lines, ref)) or 'none'}")
+    left = answer.unread(lines)
+    print(f"left to read: {', '.join(left)}" if left else "every datasheet has facts; run context")
     return 0
+
+
+def _page_ranges(pages: Sequence[int]) -> str:
+    """Page numbers in order, runs joined: ``2-3, 5, 8``."""
+    runs: list[list[int]] = []
+    for page in pages:
+        if runs and page == runs[-1][-1] + 1:
+            runs[-1].append(page)
+        else:
+            runs.append([page])
+    return ", ".join(f"{r[0]}-{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
 
 
 def context(run_id: str, stdin: IO[bytes]) -> int:

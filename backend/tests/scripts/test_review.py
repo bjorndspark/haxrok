@@ -23,6 +23,7 @@ from app.features.debug.datasheets.prompt import DATASHEET_FACTS
 from app.features.debug.kicad.design import Part
 from app.features.debug.schemas import (
     Analysis,
+    AppPart,
     Claim,
     DatasheetFacts,
     DatasheetStatus,
@@ -325,7 +326,7 @@ def test_facts_drops_an_invented_page_and_an_unknown_pin(datasheet, capsys):
     assert _run("facts", run_id, "U2", stdin=_facts_json()) == 0
     out = capsys.readouterr().out
     assert "pins: 1 of 3 kept" in out and "limits: 1 of 2 kept" in out
-    assert "every datasheet is read" in out
+    assert "every datasheet has facts; run context" in out
     assert _run("context", run_id, stdin=_tar(_files())) == 0
     assert "ICs with datasheet facts: U2\n" in capsys.readouterr().out
     user = (Path(settings.DEBUG_AGENT_DIR) / run_id / "input.md").read_text()
@@ -421,6 +422,36 @@ def test_facts_names_a_fact_it_kept_without_its_wrong_pin(datasheet, capsys):
     assert _run("facts", run_id, "U2", stdin=read.model_dump_json().encode()) == 0
     out = capsys.readouterr().out
     assert "limits: 1 of 1 kept\n  kept without a wrong pin" in out and "Output voltage" in out
+
+
+def test_facts_names_the_pages_it_sent_that_no_kept_fact_cites(datasheet, capsys):
+    """Page 4 has no text, so it isn't sent."""
+    datasheet.path.write_bytes(_tiny_pdf(["L2", "a", "b", "", "c", "circuit", "table", "d"]))
+    run_id = _prepare(_files(), capsys)
+    inductor = AppPart(
+        role="inductor",
+        kind="inductor",
+        value="1.5 µH",
+        pins=["9"],
+        page=6,
+        min=1,
+        max=2.2,
+        unit="µH",
+        range_page=7,
+        required=True,
+    )
+    read = _facts().model_copy(
+        update={
+            "pins": [_pin("9", 1), _pin("99", 2)],  # U2 has no pin 99 on the board
+            "limits": [],
+            "application": [inductor],
+        }
+    )
+    assert _run("facts", run_id, "U2", stdin=read.model_dump_json().encode()) == 0
+    assert "pages no kept fact cites: 2-3, 5, 8\n" in capsys.readouterr().out
+    every = read.model_copy(update={"limits": [_limit("Any", page) for page in (2, 3, 5, 8)]})
+    assert _run("facts", run_id, "U2", stdin=every.model_dump_json().encode()) == 0
+    assert "pages no kept fact cites: none\n" in capsys.readouterr().out
 
 
 def test_a_run_replays_against_the_context_its_answer_was_checked_with(datasheet, capsys):

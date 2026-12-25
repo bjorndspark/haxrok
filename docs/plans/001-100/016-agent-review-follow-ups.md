@@ -14,7 +14,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | Step | What | |
 |---|---|---|
 | 1 | `check` no longer takes a voltage or a part's value for a net or a pin | done |
-| 2 | `facts` names the pages no fact cites | proposed |
+| 2 | `facts` names the pages no fact cites | done |
 | 3 | `check` prints what is new, unchanged and accepted since the last review | proposed |
 | 4 | A test holds `review.sh` and `files.ts` to the same files | proposed |
 | 5 | Claude Code reviews each case three times | proposed |
@@ -66,7 +66,7 @@ all fixed: only the first number in "nets 5 and 6" counted; "the 6 net" and
 "net named 6" didn't count; the net name `NET6` counted as net `6`. No review
 saw those fixes.
 
-## 2. `facts` names the pages no fact cites: proposed
+## 2. `facts` names the pages no fact cites: done
 
 `facts` prints "every datasheet is read; run context" once each datasheet has
 facts. `review.sh` can't see what the coding agent read, so the line claims more
@@ -79,8 +79,26 @@ than `review.sh` knows.
   run `facts` again if one holds a fact. The report names the pages that stayed
   unread.
 
-**Checks:** a test in `backend/tests/scripts/test_review.py` for the page
-ranges and the new line fails before the change and passes after.
+Decided (2026-12-25), default taken in loop: `facts` prints the line `pages no
+kept fact cites: 2-3, 5, 8` on every run, with `none` when each page sent is
+cited. The page a part's range is printed on (`range_page`) counts as cited.
+
+Decided (2026-12-25), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** two tests in `backend/tests/scripts/test_review.py`, one for the page
+ranges and one for the new line, failed before the change and pass after. On
+three recorded runs, read without changing them, the list for the 64-page
+datasheet of U2 is nearly the whole datasheet (`1-5, 7-59, 63` in run
+`20261224-172041-b34cc6`), so the list is long when few pages hold a fact. No
+coding agent has run the changed skill. All lint and test targets passed (638
+backend, 68 frontend). Copies: `grep` for `groupby` and for functions named
+after ranges, runs or cited pages found no copy. Names: `grep` for `uncited`,
+`cited_pages` and `_page_ranges` found no other use as a function. Bugs found:
+The rest: `mypy` refused the untyped tuple of facts in `cited_pages`, fixed with
+a type. Round 1 (`claude`, Opus 5.6, `/code-review medium` on this step's diff)
+had no findings. The round started before the `mypy` fix.
 
 ## 3. `check` prints what is new, unchanged and accepted since the last review: proposed
 
