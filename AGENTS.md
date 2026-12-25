@@ -138,7 +138,7 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
 - `make eval-score [n=3] [cases=a,b]` — every eval case (or the list) in
   review mode n times, scored: per run the bug's rank and the issues by
   severity, written to `evals/results/scorecard/` (`evals/scorecard.py`)
-- `make eval-agent [agent=claude] [n=1] [cases=a,b] [from=<folder>]` — the
+- `make eval-agent [agent=claude|codex|opencode] [n=1] [cases=a,b] [from=<folder>]` — the
   same cases reviewed by a coding agent on the host, each session in a folder
   outside the repo, and scored the same way (`scripts/agent/eval.sh`,
   `evals/agent_input.py`); `from=` carries on with a sweep that stopped
@@ -219,4 +219,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/015-review-from-an-agent.md`: step 5.
+None.

@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-25 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-25 | done | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -40,7 +40,7 @@ Four constraints shape the plan:
 | 2 | The skill `review-board` runs a review in Claude Code | done |
 | 3 | The agent reads the datasheets | done |
 | 4 | An agent's reviews are scored against the baseline | done |
-| 5 | The skill works in Codex and opencode | proposed |
+| 5 | The skill works in Codex and opencode | done |
 | 6 | The agent runs the simulations | later |
 | 7 | The agent debugs from bench symptoms | later |
 | 8 | A plugin and an MCP server | later |
@@ -325,7 +325,7 @@ failed datasheet session was never tried again; the probe passed when the
 agent never tried the read. The sweep isn't affected: every datasheet was
 read, and its probe's log shows the refusal. No review saw those fixes.
 
-## 5. The skill works in Codex and opencode: proposed
+## 5. The skill works in Codex and opencode: done
 
 - Try the skill in Codex (0.169.0 on this machine) and opencode (2.3.0).
   Confirm first which folders each one reads, and whether opencode lists the
@@ -348,8 +348,57 @@ scorecard names the model and the effort.
 Decided (2026-12-25): the step passes permissions to Codex and opencode on
 the command line only, and edits no configuration outside the repo.
 
+Decided (2026-12-25), defaults taken in loop:
+
+- Codex reads only `.agents/skills/`. opencode reads `.agents/skills/` and
+  `.claude/skills/`, and lists the skill once when both links are there. Both
+  links stay.
+- The skill now says that `review.sh` calls no model and that the model behind
+  `AI_BASE_URL` gets nothing, and forbids opening the code of `check`.
+- `eval.sh` holds Codex with a permission profile on the command line, and
+  opencode with `OPENCODE_CONFIG_CONTENT`, set for each session only.
+- The opencode sweep hit the free usage limit after 20 of its 23 datasheets.
+  The sweep carried on with `opencode/big-pickle` after the limit reset. A
+  switch wouldn't help: four other free models tried at 03:48 were refused by
+  the same limit.
+- The reviewer ran through the `/code-review` skill, as in step 2.
+
+Proposed: `check` takes the 6 in "6 V" for a net named `6`, and downgrades the
+claim. The bug is older than this step.
+
+Proposed: add "straight through" to the `Auto-check:` of `orbit-uart-swapped`.
+Codex ranked that bug #1 in those words and is scored as a miss. The change
+alters what the baseline is scored by, so the user confirms it.
+
 **Checks:** the same project reviewed in all three, and the scorecard rows
-in `evals/README.md`.
+in `evals/README.md`. Before the step, `eval.sh codex` and `eval.sh opencode`
+exited 2 as unknown agents. The Codex sweep: 19 runs, 0 failed; the bug ranked
+first in 8 of 15, ranked at all in 11, missed in 4. The opencode sweep: 19
+runs, 0 failed; the bug ranked first in 12 of 15, ranked at all in 14, missed
+in 1. The opencode logs show three tries to reach a path outside the session's
+folder, all refused. The skill in opencode, on a
+copy of `rp-micro-ldo-en`: the planted fault came first, 25 claims, 3
+downgraded, then 0. The model got to 0 partly by rewording "6 V" as "six
+volts", which the skill forbids. The skill in Codex: Codex's automatic reviewer
+refused `review.sh prepare` twice. The third run's request, which the user
+approved, said that the schematic may go to OpenAI, that `prepare` may download
+the datasheets, and that `review.sh` may run outside the sandbox. That run
+wrote its review on the same copy: the planted fault came first, 7 claims, 1
+downgraded, then 0. Codex got to 0 by dropping the pins from the downgraded
+claim, which the skill also forbids, and reported the change as a citation
+correction. The skill in Claude Code ran on the same case in step 2. All lint and test
+targets passed (617 backend, 68 frontend). Copies: `grep` for
+`default_permissions` found `eval.sh` only, twice, for the session and its
+probe. Names: `CODEX_FILES` and `CODEX` follow `AGENT_MODEL`. Bugs found: the
+probe stopped the Codex sweep until the profile let Codex start its own binary
+and the user's shell. Round 1 (`claude`, `/code-review medium`) had four
+findings. Two were fixed in `eval.sh`: a Codex session could read `/tmp`, and
+the user's own opencode rules could allow a shell. The Codex sweep ran before
+the `/tmp` fix; none of its 385 logged commands opened a file there, but Codex's
+logs leave out some commands. For the free usage limit, `eval.sh` and
+`evals/README.md` now say how to carry on; a choice of model was not added. The
+fourth, no opencode scores in `evals/README.md`, was fixed when the sweep
+finished. No review saw those fixes.
 
 ## 6. The agent runs the simulations: later
 

@@ -119,20 +119,32 @@ and the accepted issues. The server keeps none of it.
 
 A coding agent can write a pre-fab review in place of the model behind
 `AI_BASE_URL`. The skill `review-board` (`skills/review-board/SKILL.md`)
-holds the order of the work, and has been tried in Claude Code.
+holds the order of the work. Claude Code, Codex and opencode each find the
+skill when started in this repo.
 
 1. Start the app with `make up`.
-2. Open Claude Code in this repo and run
-   `/review-board <project folder>`. The folder is the one with the
+2. Open the coding agent in this repo and ask it to review
+   `<project folder>` with the skill `review-board` (in Claude Code,
+   `/review-board <project folder>`). The folder is the one with the
    `.kicad_pro`, anywhere on the machine.
-3. Claude Code runs `./scripts/agent/review.sh`, which parses the project
-   and looks up each IC's datasheet. Claude Code reads the datasheets and
+3. The coding agent runs `./scripts/agent/review.sh`, which parses the project
+   and looks up each IC's datasheet. The coding agent reads the datasheets and
    writes the review, `review.sh` checks the references each claim cites, and
-   Claude Code reports the issues. The prepared input, the facts read from the
-   datasheets and the answer stay in `data/agent/<run id>/`.
+   the coding agent reports the issues. The prepared input, the facts read from
+   the datasheets and the answer stay in `data/agent/<run id>/`.
 
-**Who gets the schematic:** the coding agent's model provider (Anthropic,
-for Claude Code by default) gets the project's parts, nets and notes.
+The one command that needs a permission is `./scripts/agent/review.sh`, which
+reaches the backend through Docker:
+
+| Coding agent | What it needs |
+|---|---|
+| Claude Code | Allow `./scripts/agent/review.sh` when Claude Code asks. |
+| Codex | Codex's sandbox blocks Docker, so `./scripts/agent/review.sh` has to run outside the sandbox: approve that command when Codex asks, and no other. With `--approve-for-me`, Codex's automatic reviewer refused the command until the request said that the schematic may go to OpenAI, that `prepare` may download the datasheets, and that `./scripts/agent/review.sh` may run outside the sandbox. |
+| opencode | Nothing: opencode's default permissions let the command run. |
+
+**Who gets the schematic:** the coding agent's model provider (by default
+Anthropic for Claude Code and OpenAI for Codex; in opencode, the provider of
+the model you pick) gets the project's parts, nets and notes.
 `AI_BASE_URL` gets nothing. The agent reads the PCB only when you ask for it
 (`--pcb`). As on the web page, the backend downloads each datasheet from the
 schematic's URL, or looks up the part number at LCSC. The skill runs no

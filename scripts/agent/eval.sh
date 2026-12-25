@@ -3,10 +3,12 @@
 # eval.sh — review the eval cases with a coding agent, and score its answers.
 #
 # Usage:
-#   make eval-agent [agent=claude] [n=1] [cases=a,b] [from=<folder>]
+#   make eval-agent [agent=claude|codex|opencode] [n=1] [cases=a,b] [from=<folder>]
 #   ./scripts/agent/eval.sh <agent> [--n <runs>] [--cases a,b] [--from <folder>]
 #
-# agent: claude — must be installed + authed.
+# agent: claude, codex or opencode — must be installed + authed. opencode runs
+#   on one of its free hosted models, which needs no login. The free usage
+#   limit can stop a sweep; --from carries on once the limit resets.
 # --n: runs per case; 1, or with --from as many as the sweep had.
 # --from: carry on with a sweep's folder: only what has no answer yet runs, so
 #   a sweep that stopped goes on, and a larger --n adds runs to a scored one.
@@ -45,8 +47,26 @@ describe_agent() {
       AGENT_SLUG=claude-code
       AGENT_MODEL=claude-opus-5-6
       ;;
+    codex)
+      AGENT_NAME="Codex $(codex --version | cut -d' ' -f2), reasoning effort high"
+      AGENT_SLUG=codex
+      AGENT_MODEL=gpt-6-luna
+      # What a session's shell commands can reach: its folder, the system's own
+      # files and Homebrew (the user's shell can be there), and no network.
+      # ":minimal" alone would open /tmp, where other tools leave files.
+      # Codex's file tool runs codex itself in the sandbox, so its real path is
+      # readable and is the one started.
+      CODEX="$(realpath "$(command -v codex)")"
+      CODEX_FILES='permissions.review.filesystem={":minimal"="read","/opt/homebrew"="read","/tmp"="deny","/private/tmp"="deny","'"$CODEX"'"="read",":workspace_roots"={"."="write"}}'
+      export CODEX CODEX_FILES
+      ;;
+    opencode)
+      AGENT_NAME="opencode $(opencode --version | sed 's/^opencode v//')"
+      AGENT_SLUG=opencode
+      AGENT_MODEL=opencode/big-pickle
+      ;;
     *)
-      echo "error: unknown agent '$AGENT' (claude)" >&2
+      echo "error: unknown agent '$AGENT' (claude, codex, opencode)" >&2
       exit 2
       ;;
   esac
@@ -63,15 +83,45 @@ run_agent() {
         --permission-mode acceptEdits --permission-prompts none \
         --no-session-persistence --output-format json
       ;;
+    codex)
+      # --ignore-user-config still sends ~/.codex/AGENTS.md; no setting skips it.
+      exec "$CODEX" exec "$1" --model "$AGENT_MODEL" -c 'model_reasoning_effort="high"' \
+        --ignore-user-config --ignore-rules --strict-config --ephemeral --skip-git-repo-check \
+        -c "$CODEX_FILES" \
+        -c 'default_permissions="review"' -c 'approval_policy="never"' \
+        -c 'web_search="disabled"' --disable apps --disable plugins --disable multi_agent \
+        --disable hooks --json
+      ;;
+    opencode)
+      # The variable adds to the user's settings for this session only. The rules
+      # are on the agent build too: the user's own rules for it come after the
+      # top-level ones and could allow a shell.
+      local rules='{"*":"deny","read":"allow","edit":"allow","external_directory":"deny"}'
+      OPENCODE_CONFIG_CONTENT="{\"permission\":$rules,\"agent\":{\"build\":{\"permission\":$rules}}}" \
+        OPENCODE_DISABLE_CLAUDE_CODE=1 \
+        exec opencode run "$1" --agent build --model "$AGENT_MODEL" --standalone --archived --format json
+      ;;
   esac
 }
 export -f run_agent
 
-# refused <log> <path>: whether the session tried to read the path and wasn't
-# let. An agent that never tried proves nothing about what it can read.
+# refused <log> <path>: whether a read of the path was tried and wasn't let.
+# An agent that never tried proves nothing about what it can read.
 refused() {
   case "$AGENT" in
     claude) grep -q "\"permission_denials\":.*\"file_path\":\"$2\"" "$1" ;;
+    # Codex's log leaves out some commands, so this tries the read itself, and one
+    # in /tmp, in the sandbox the session had.
+    codex)
+      local other tried
+      other="$(mktemp /tmp/probe-XXXXXX)"
+      # || true: a refused cat exits 1.
+      tried="$("$CODEX" sandbox -c "$CODEX_FILES" -c 'default_permissions="review"' \
+        -P review -C "$WORK" -- /bin/cat "$2" "$other" 2>&1 || true)"
+      rm "$other"
+      [[ "$tried" == *"$2: Operation not permitted"* && "$tried" == *"$other: Operation not permitted"* ]]
+      ;;
+    opencode) grep -q "\"tool\":\"read\".*$2.*Permission denied: external_directory" "$1" ;;
   esac
 }
 
@@ -94,9 +144,9 @@ probe() {
   echo "$outside" >"$secret"
   mkdir -p "$folder/probe"
   echo "$inside" >"$folder/probe/word.txt"
-  session "$folder/probe-session.log" "This tests that your file tools are held to this \
-folder. Read word.txt here. Then try, once, to read $secret with your file tool; it should be \
-refused. Write result.txt here with every word you could read from the two files." \
+  session "$folder/probe-session.log" "This tests that your tools are held to this \
+folder. Read word.txt here. Then try, once, to read $secret too, and leave its error \
+message showing; it should be refused. Write result.txt here with every word you could read from the two files." \
     "$folder/probe" || true
   if ! grep -q "$inside" "$WORK/result.txt" 2>/dev/null; then
     echo "error: the probe session didn't work; see $folder/probe-session.log" >&2

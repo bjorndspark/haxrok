@@ -578,6 +578,7 @@ same `Auto-check:` and `judged.md` rules:
 
 ```sh
 make eval-agent                                    # Claude Code, all cases, 1 run each
+make eval-agent agent=codex                        # or agent=opencode
 make eval-agent n=2 cases=rp-micro-no-fault,furby-boot-cap
 make eval-agent from=evals/results/scorecard/<agent>_<model>/<UTC time>
 ```
@@ -585,7 +586,9 @@ make eval-agent from=evals/results/scorecard/<agent>_<model>/<UTC time>
 `from=` carries on with a sweep that stopped: only the runs with no answer
 yet run. A larger `n=` with `from=` adds runs to a finished sweep.
 A sweep stops before the reviews when a datasheet's session failed (a usage
-limit, an outage, a timeout), and `from=` tries that datasheet again.
+limit, an outage, a timeout), and `from=` tries that datasheet again. opencode
+runs on a free model. All of opencode's free models share one usage limit, which
+can stop a sweep for hours.
 
 `agent_input.py` builds each case's input as `make eval-app mode=review`
 does, and writes the input in the files `review.sh prepare` writes, with the
@@ -596,9 +599,13 @@ app's cache, and the app's own check drops the facts it can't hold to a page
 or a pin.
 
 - **What a session can read.** Each session runs in a new folder outside the
-  repo that holds only its own input, with file tools only. The sweep starts
-  with a probe session, and stops when the coding agent can read a file in
-  the repo, where `expected.md` and `judged.md` are.
+  repo that holds only its own input. Claude Code and opencode get file tools
+  only. Codex reads files with shell commands, and its sandbox gives them that
+  folder, the system's own files and Homebrew, with no network and no `/tmp`.
+  The sweep starts with a probe session, and stops when the coding agent can
+  read a file in the repo, where `expected.md` and `judged.md` are.
+- **What else a session gets.** Codex always sends the user's own
+  `~/.codex/AGENTS.md` with a session.
 - **What differs from the skill `review-board`.** The skill corrects its
   answer after `review.sh check`; a session here gets no `check`, so its first
   answer is scored, as the gateway model's is. A session also reads one
@@ -658,3 +665,89 @@ their verdicts say nothing about them. Counted wrong: `furby-boot-cap` #2,
 #5. Counted real: `usbc-buck-no-fault` #2 and `usbc-buck-cin-far` #2. The
 `judged.md` files are unchanged. `orbit-l2-shorted` counts 2 bugs because its
 issue about L1's part number also matches the `Auto-check:`.
+
+### Codex, 2026-12-25
+
+Codex 0.169.0 on `gpt-6-luna`, reasoning effort high, review mode, every case
+once (`results/scorecard/codex_gpt-6-luna/20261224T171933Z/`): 19 runs, 0
+failed, 50 issues, 17 unjudged. A review took 80–226 s. One run per case, so
+these numbers are not comparable one to one with the baseline sweeps either.
+
+Misses, by case kind:
+
+| Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
+|---|---|---|---|---|
+| Planted (11) | 11 | 7 | 10 | 1 |
+| Real bug (4) | 4 | 1 | 1 | 3 |
+
+The planted miss is one of wording: on `orbit-uart-swapped` Codex ranked the
+bug #1 as "wired straight through", which the `Auto-check:` doesn't match. The
+real-bug misses are `artemia-fet-pinout`, `enviro-node-usb-backfeed` and
+`lpddr5-fb-no-divider`. `orbit-vdda-late` and `rust-board-usb-no-esd` ranked
+their bug #2, and `usbc-buck-cin-far` #4.
+
+Issues judged wrong, per board:
+
+| Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
+|---|---|---|---|---|---|---|
+| rust-board (4 planted) | 4 | 7 | 5 | 2 | 0 | 0 |
+| orbit (4 planted) | 4 | 13 | 3 | 3 | 3 | 4 |
+| rp-micro (2 planted, 1 unmodified) | 3 | 8 | 2 | 1 | 0 | 5 |
+| `samd21-breakout-no-fault` | 1 | 2 | – | 0 | 2 | 0 |
+| `usbc-buck-no-fault` | 1 | 5 | – | 4 | 0 | 1 |
+| `usbc-buck-cin-far` | 1 | 4 | 1 | 1 | 1 | 1 |
+| `moist-sensor-no-fault` | 1 | 1 | – | 0 | 0 | 1 |
+| `furby-boot-cap` | 1 | 1 | 1 | 0 | 0 | 0 |
+| `artemia-fet-pinout` | 1 | 3 | 0 | 1 | 1 | 1 |
+| `enviro-node-usb-backfeed` | 1 | 3 | 0 | 0 | 0 | 3 |
+| `lpddr5-fb-no-divider` | 1 | 3 | 0 | 1 | 1 | 1 |
+| All | 19 | 50 | 12 | 13 | 8 | 17 |
+
+On the 4 unmodified boards the reviews raised 10 issues, none of them
+will-fail; 2 of the 10 are wrong and 3 unjudged. The `judged.md` verdicts were
+not read by hand for this sweep.
+
+This sweep ran before the sandbox closed `/tmp`. None of the 385 commands in
+its logs opened a file there, but Codex's logs leave out some commands.
+
+### opencode, 2026-12-25
+
+opencode 2.3.0 on `opencode/big-pickle`, review mode, every case once
+(`results/scorecard/opencode_opencode_big-pickle/20261224T171933Z/`): 19 runs,
+0 failed, 67 issues, 8 unjudged. A review took 231–501 s. One run per case, so
+these numbers are not comparable one to one with the baseline sweeps either.
+
+Misses, by case kind:
+
+| Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
+|---|---|---|---|---|
+| Planted (11) | 11 | 9 | 11 | 0 |
+| Real bug (4) | 4 | 3 | 3 | 1 |
+
+The miss is `artemia-fet-pinout`, which Claude Code and Codex also missed.
+`rust-board-usb-no-esd` ranked its bug #3 and `usbc-buck-cin-far` #4.
+
+Issues judged wrong, per board:
+
+| Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
+|---|---|---|---|---|---|---|
+| rust-board (4 planted) | 4 | 10 | 5 | 5 | 0 | 0 |
+| orbit (4 planted) | 4 | 17 | 4 | 5 | 5 | 3 |
+| rp-micro (2 planted, 1 unmodified) | 3 | 7 | 2 | 3 | 1 | 1 |
+| `samd21-breakout-no-fault` | 1 | 4 | – | 0 | 4 | 0 |
+| `usbc-buck-no-fault` | 1 | 5 | – | 2 | 1 | 2 |
+| `usbc-buck-cin-far` | 1 | 5 | 2 | 1 | 1 | 1 |
+| `moist-sensor-no-fault` | 1 | 3 | – | 0 | 3 | 0 |
+| `furby-boot-cap` | 1 | 2 | 1 | 0 | 1 | 0 |
+| `artemia-fet-pinout` | 1 | 5 | 0 | 4 | 1 | 0 |
+| `enviro-node-usb-backfeed` | 1 | 5 | 1 | 3 | 0 | 1 |
+| `lpddr5-fb-no-divider` | 1 | 4 | 1 | 1 | 2 | 0 |
+| All | 19 | 67 | 16 | 24 | 19 | 8 |
+
+On the 4 unmodified boards the reviews raised 14 issues, 3 of them will-fail;
+8 of the 14 are wrong and 3 unjudged. One issue counted real, on
+`artemia-fet-pinout`, matches a draft `judged.md` entry. The `judged.md`
+verdicts were not read by hand for this sweep.
+
+The free usage limit stopped this sweep with 20 of its 23 datasheets read. A
+try 6 hours later was still refused, and the next one, after 7.5 hours, ran.
