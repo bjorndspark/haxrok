@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-25 | 2026-12-25 | proposed | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
+| 2026-12-25 | 2026-12-25 | in progress | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
 
 Plan 015 lets a coding agent write a pre-fab review, and left seven proposals
 undone. The reviews that ran show why they matter. `check` downgraded true
@@ -13,7 +13,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 
 | Step | What | |
 |---|---|---|
-| 1 | `check` no longer takes a voltage or a part's value for a net or a pin | proposed |
+| 1 | `check` no longer takes a voltage or a part's value for a net or a pin | done |
 | 2 | `facts` names the pages no fact cites | proposed |
 | 3 | `check` prints what is new, unchanged and accepted since the last review | proposed |
 | 4 | A test holds `review.sh` and `files.ts` to the same files | proposed |
@@ -21,7 +21,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 6 | The coding agents' issues have judgements | proposed |
 | 7 | `prepare` can write `data/datasheets/` on a Linux host | later |
 
-## 1. `check` no longer takes a voltage or a part's value for a net or a pin: proposed
+## 1. `check` no longer takes a voltage or a part's value for a net or a pin: done
 
 Run `20261225-074336-3eba7a` (Claude Code on `rp-micro-ldo-en`) had 3 of 13
 claims downgraded, all three true and cited:
@@ -40,12 +40,31 @@ through the same functions.
 - "<value> pin <REF.PIN>" names the pin `<REF.PIN>` only. "U2 pin 9" still
   names `U2.9`.
 
-**Checks:** tests in `backend/tests/debug/analysis/` for the three claims above
-fail before the change and pass after; tests that a claim about "net 6" or
-"U2 pin 9" with no citation is still downgraded pass before and after. `make
-replay run=20261225-074336-3eba7a` reports the three claims as changed. `make
-replay` on the other runs in `data/runs/` changes no label for another reason;
-the Log names each label that changed.
+Decided (2026-12-25), default taken in loop: a text calls a number a net in
+these forms: "net 6", "net named 6", "the 6 net", "nets 5 and 6", "ネット6" and
+"6番ネット", with or without quotes or Markdown marks around the number.
+
+Decided (2026-12-25), default taken in loop: `/code-review medium` ran as a skill
+of the building session, on Opus 5.6, because the settings deny the `Agent` tool.
+
+**Checks:** the tests in `backend/tests/debug/analysis/test_evidence.py` for the
+three claims failed on the old code, tried on a copy of the backend, and pass
+after. The tests that "net 6" and "U2 pin 8" with no citation are downgraded
+passed before and after. `make replay run=20261225-074336-3eba7a` reports the
+three claims as changed: h1 claim 4 is `datasheet` again, and h2 claims 2 and 4
+are `schematic` again. `make replay` changed no label on the 19 other runs it
+can read. It can't read 6 runs, before or after: `20261112-021544-b5be8a` and
+`20261112-023001-f5874a` have answers with a missing field, and
+`20261115-040821-fd2989`, `20261117-101801-0cbf2a`, `20261117-101814-257537` and
+`20261224-164412-8a1963` have no model line. All lint and test targets passed (637
+backend, 68 frontend). Copies: `grep` for the pin pattern, `_names(` and
+`short_net_names` found no copy; `PIN_MENTION` (`design.py:59`) is the only pin
+pattern. Names: `grep` for the new names found no other use. Bugs found: The
+rest: a quoted number ("net `6`") no longer counted as a net, fixed. Round 1
+(`claude`, Opus, `/code-review medium` on this step's diff) had three findings,
+all fixed: only the first number in "nets 5 and 6" counted; "the 6 net" and
+"net named 6" didn't count; the net name `NET6` counted as net `6`. No review
+saw those fixes.
 
 ## 2. `facts` names the pages no fact cites: proposed
 

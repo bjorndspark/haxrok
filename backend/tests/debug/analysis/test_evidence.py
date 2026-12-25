@@ -199,6 +199,66 @@ def test_net_named_like_a_number_still_counts_on_its_own():
     assert "net 2" in (c.reason or "")
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The enable pin needs at least 1.6 V to count as high.",
+        "All 6 pads are soldered.",
+        "It adds a net 6.5 V drop.",
+        "It joins 6 nets.",
+        "It joins nets VIN and 60.5 V.",
+        "NET6 is the enable signal.",
+    ],
+)
+def test_a_number_that_is_not_called_a_net_is_not_a_net(text):
+    design = Design({}, {"6": [Node("J2", "5", "")]})
+    ctx = EvidenceContext(
+        design, {}, frozenset(), frozenset(), frozenset(), datasheet_ids=frozenset({"ds53"})
+    )
+    c = check_claim(claim(text, "datasheet", ref("datasheet", "ds53")), ctx)
+    assert not c.downgraded, c.reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "R3.2 is next to net 6.",
+        "R3.2 is next to net `6`.",
+        "R3.2 is next to net “6”.",
+        "R3.2 is next to net **6**.",
+        "R3.2 is next to the net named 6.",
+        "R3.2 is shorted to the 6 net.",
+        "R3.2 shorts nets XOUT and 6.",
+        "R3.2 is near nets XOUT, 6, and 7.",
+        "R3.2 shorts nets 5/6.",
+        "R3.2はネット6の隣。",
+        "R3.2は6番ネットの隣。",
+        "R3.2はネットXOUTと6の隣。",
+    ],
+)
+def test_a_number_called_a_net_must_be_cited(text):
+    design = Design({}, {"XOUT": [Node("R3", "2", "")], "6": [Node("J2", "5", "")]})
+    ctx = EvidenceContext(design, {}, frozenset(), frozenset(), frozenset())
+    c = check_claim(claim(text, "schematic", pin("R3.2", "XOUT")), ctx)
+    assert c.downgraded
+    assert "net 6" in (c.reason or "")
+
+
+@pytest.mark.parametrize(("r", "u", "net"), [("R1.2", "47", "/RPD+"), ("R2.2", "46", "/RPD-")])
+def test_a_parts_value_before_a_pin_ref_is_not_a_ref(r, u, net):
+    # "RP2040" is U1's value, but it is shaped like a reference designator.
+    ref_, _, num = r.partition(".")
+    design = Design({}, {net: [Node(ref_, num, ""), Node("U1", u, "USB")]})
+    ctx = EvidenceContext(design, {}, frozenset(), frozenset(), frozenset())
+    text = f"The other end of that resistor, {r}, goes to the RP2040 pin U1.{u} on {net}."
+    ok = check_claim(claim(text, "schematic", pin(r, net), pin(f"U1.{u}", net)), ctx)
+    assert not ok.downgraded, ok.reason
+    # The pin itself still has to be cited.
+    c = check_claim(claim(text, "schematic", pin(r, net)), ctx)
+    assert c.downgraded
+    assert f"U1.{u}" in (c.reason or "")
+
+
 def test_label_needs_a_cite_of_its_kind(ctx):
     c = check_claim(claim("Two net names were merged.", "schematic", ref("erc", "erc-1")), ctx)
     assert c.downgraded

@@ -235,6 +235,22 @@ def _cite_failure(cite: Cite, ctx: EvidenceContext) -> str | None:
     return None
 
 
+# How a claim calls a number a net. A name can stand in quotes or Markdown marks.
+_MARK = r"[\"'`*“”「」]*"
+_NET_ITEM = r"[\w+/-]+(?![\w+/-]|\.\d)"
+_NUMBERED_NET = re.compile(
+    rf"\bnet\s+(?:(?:named|called)\s+)?{_MARK}(\d+)(?![\w+-]|\.\d)"
+    rf"|\bthe\s+{_MARK}(\d+){_MARK}\s+net\b"
+    r"|(?<![\w.])(\d+)番ネット",
+    re.ASCII | re.IGNORECASE,
+)
+_NET_LIST = re.compile(
+    rf"(?:\bnets\s+|ネット\s*)({_MARK}{_NET_ITEM}{_MARK}"
+    rf"(?:(?:\s*[,、/と]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+){_MARK}{_NET_ITEM}{_MARK})*)",
+    re.ASCII | re.IGNORECASE,
+)
+
+
 def mentioned_pins(text: str) -> set[str]:
     """REF.PIN refs named in ``text`` ('U2.9', 'U2 pin 9')."""
     return {f"{m.group(1)}.{m.group(2)}" for m in PIN_MENTION.finditer(text)}
@@ -244,9 +260,24 @@ def mentioned_nets(text: str, design: Design) -> dict[str, str]:
     """Nets named in ``text``, as short name -> full name. Only unambiguous
     short names count, so a bare 'VCC' shared by two sheets isn't guessed.
     Pin refs are blanked first: a net named like a pin number ('2', 'A1')
-    must not match inside 'R3.2' or 'J1.A1'."""
+    must not match inside 'R3.2' or 'J1.A1'. A net whose name is only digits
+    counts only when the text calls it a net, so '1.6 V' doesn't name net '6'."""
     text = PIN_MENTION.sub(" ", text)
-    return {short: full for short, full in design.short_net_names().items() if _names(short, text)}
+    numbers = _numbers_called_nets(text)
+    return {
+        short: full
+        for short, full in design.short_net_names().items()
+        if (short in numbers if short.isdecimal() else _names(short, text))
+    }
+
+
+def _numbers_called_nets(text: str) -> set[str]:
+    """The numbers ``text`` calls a net: 'net 6', 'the 6 net', 'nets 5 and 6',
+    'ネット6'. Not '1.6 V', '6 nets' or the net name 'NET6'."""
+    found = {n for m in _NUMBERED_NET.finditer(text) for n in m.groups() if n}
+    for m in _NET_LIST.finditer(text):
+        found |= set(re.findall(r"(?<![\w+-])\d+(?![\w+-])", m.group(1), re.ASCII))
+    return found
 
 
 def _names(name: str, text: str) -> bool:
