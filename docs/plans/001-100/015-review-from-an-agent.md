@@ -370,6 +370,11 @@ Proposed: add "straight through" to the `Auto-check:` of `orbit-uart-swapped`.
 Codex ranked that bug #1 in those words and is scored as a miss. The change
 alters what the baseline is scored by, so the user confirms it.
 
+Proposed: `facts` prints "every datasheet is read" once each datasheet has
+facts, whether or not the coding agent read the datasheet to its end. `facts`
+could say "every datasheet has facts" instead, and name the pages that no fact
+cites, so the coding agent checks those pages.
+
 **Checks:** the same project reviewed in all three, and the scorecard rows
 in `evals/README.md`. Before the step, `eval.sh codex` and `eval.sh opencode`
 exited 2 as unknown agents. The Codex sweep: 19 runs, 0 failed; the bug ranked
@@ -386,8 +391,12 @@ the datasheets, and that `review.sh` may run outside the sandbox. That run
 wrote its review on the same copy: the planted fault came first, 7 claims, 1
 downgraded, then 0. Codex got to 0 by dropping the pins from the downgraded
 claim, which the skill also forbids, and reported the change as a citation
-correction. The skill in Claude Code ran on the same case in step 2. All lint and test
-targets passed (617 backend, 68 frontend). Copies: `grep` for
+correction. Codex's log also shows no read of lines 421 to 2299 (of 2606) of the
+datasheet of U2, about pages 11 to 55 of 64, though the skill says to read each
+datasheet to its end. Codex's logs leave out some commands, so the log alone
+doesn't prove the gap. `review.sh facts` still printed "every datasheet is read",
+and Codex's report didn't mention the gap. The skill in Claude Code ran on the
+same case in step 2. All lint and test targets passed (617 backend, 68 frontend). Copies: `grep` for
 `default_permissions` found `eval.sh` only, twice, for the session and its
 probe. Names: `CODEX_FILES` and `CODEX` follow `AGENT_MODEL`. Bugs found: the
 probe stopped the Codex sweep until the profile let Codex start its own binary
