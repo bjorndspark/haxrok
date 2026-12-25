@@ -181,6 +181,8 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
   `pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml` by rename),
   run `docker compose restart backend frontend` or the containers keep
   testing the old files.
+- `make dev` and `make up` don't rebuild an image that exists: after a
+  `git pull` that changes a `Dockerfile`, run `make build`, then `make up`.
 
 ## Git
 
@@ -221,4 +223,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/016-agent-review-follow-ups.md`: steps 4-6.
+1. `docs/plans/001-100/016-agent-review-follow-ups.md`: steps 5-6.

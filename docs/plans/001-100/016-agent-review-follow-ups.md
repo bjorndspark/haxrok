@@ -16,7 +16,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 1 | `check` no longer takes a voltage or a part's value for a net or a pin | done |
 | 2 | `facts` names the pages no fact cites | done |
 | 3 | `check` prints what is new, unchanged and accepted since the last review | done |
-| 4 | A test holds `review.sh` and `files.ts` to the same files | proposed |
+| 4 | A test holds `review.sh` and `files.ts` to the same files | done |
 | 5 | Claude Code reviews each case three times | proposed |
 | 6 | The coding agents' issues have judgements | proposed |
 | 7 | `prepare` can write `data/datasheets/` on a Linux host | later |
@@ -141,7 +141,7 @@ break in the review file's text could forge a line of `check`'s output; the
 acceptance date named no time zone; and an issue that shared its id with an
 accepted one was printed as accepted. No review saw those fixes.
 
-## 4. A test holds `review.sh` and `files.ts` to the same files: proposed
+## 4. A test holds `review.sh` and `files.ts` to the same files: done
 
 The rule for which files leave the project folder is written twice, in
 `pick_files` (`scripts/agent/review.sh`) and in `sentFiles` and `runFiles`
@@ -156,8 +156,33 @@ drift apart.
   `scripts/agent/` read-only in `docker-compose.yml`, which recreates the
   running frontend container, and CI gets the same mount.
 
-**Checks:** the test passes on the code as it is, and fails when either side's
-rule is changed, tried on a copy.
+Decided (2026-12-25), default taken in loop: the frontend's dev image installs
+`bash`, because `review.sh` needs it and the Alpine image has none. CI needs no
+mount, since its checkout holds `scripts/agent/`. The frontend workflow also
+runs when `review.sh` changes.
+
+Decided (2026-12-25), default taken in loop: the test runs the real
+`review.sh prepare` with a stand-in for `docker` that lists the files in the tar,
+and compares both sides with a written list. It has two folders, one with a
+`.kicad_pro` and one without.
+
+Decided (2026-12-25), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** `frontend/src/features/debug/files.test.ts` passes on the code as it
+is (2 tests), so the two rules agree today. On a copy in the container, each of
+11 changes to one side's rule failed it: 6 in `review.sh` (such as keeping
+`.history`, or always sending the board) and 5 in `files.ts` (such as sending any
+board). All lint and test targets passed (641 backend, 70 frontend). The changed
+workflow has not run. Copies: `grep` for `mkdtempSync`, `execFileSync` and
+`child_process` found no match; `present.test.ts:109` and `:140` test the web
+page's side alone. Names: `grep` for `sentFiles`, `runFiles` and `pick_files`
+found the uses in `useDebug.ts:107` and `InputView.tsx:156`, unchanged. Bugs
+found: Round 1 (`claude`, Opus 5.6, `/code-review medium` on this step's diff)
+had one finding, fixed: with a frontend image built before this step, `make up`
+keeps the image without `bash` and the test fails, so `AGENTS.md` now says to run
+`make build` after a pull that changes a `Dockerfile`. No review saw that fix.
 
 ## 5. Claude Code reviews each case three times: proposed
 

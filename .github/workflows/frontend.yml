@@ -3,9 +3,9 @@ name: frontend
 on:
   push:
     branches: [main]
-    paths: [frontend/**, .github/workflows/frontend.yml]
+    paths: [frontend/**, scripts/agent/review.sh, .github/workflows/frontend.yml]
   pull_request:
-    paths: [frontend/**, .github/workflows/frontend.yml]
+    paths: [frontend/**, scripts/agent/review.sh, .github/workflows/frontend.yml]
 
 jobs:
   test:

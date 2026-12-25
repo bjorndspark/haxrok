@@ -3,6 +3,9 @@
 # --- dev stage (local hot reload via docker-compose) ---
 FROM node:24-alpine AS dev
 
+# files.test.ts runs scripts/agent/review.sh, which needs bash.
+RUN apk add --no-cache bash
+
 RUN corepack enable
 
 ENV PNPM_HOME=/pnpm \

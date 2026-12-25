@@ -77,6 +77,8 @@ services:
       - ./frontend/components.json:/app/components.json
       - ./frontend/eslint.config.js:/app/eslint.config.js
       - ./frontend/docker-entrypoint.sh:/app/docker-entrypoint.sh
+      # files.test.ts runs review.sh, to hold it to the files the web page sends.
+      - ./scripts/agent:/scripts/agent:ro
       - pnpm_store:/pnpm/store
     depends_on:
       - backend

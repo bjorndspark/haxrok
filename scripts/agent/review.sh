@@ -46,7 +46,8 @@ in_container() {
 
 # The files the web page sends, in FILES: sentFiles and runFiles in
 # frontend/src/features/debug/files.ts hold the same rule. Shell can't share
-# that code, so a change to what leaves the project folder goes in both.
+# that code, so a change to what leaves the project folder goes in both, and
+# files.test.ts beside files.ts fails when the two differ.
 FILES=()
 pick_files() {
   local pcb="$1" path pro="" roots=()
