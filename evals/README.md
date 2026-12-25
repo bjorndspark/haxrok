@@ -619,52 +619,77 @@ its log (`run-<i>-session.log`).
 
 ### Claude Code, 2026-12-25
 
-Claude Code 2.1.358 on `claude-opus-5-6`, review mode, every case once
-(`results/scorecard/claude-code_claude-opus-5-6/20261224T165705Z/`): 19
-runs, 0 failed, 87 issues, 17 unjudged. A review took 81–234 s, and
-the sweep cost about $30 at API prices, as Claude Code reports it.
+Claude Code 2.1.358 on `claude-opus-5-6`, review mode, every case 3 times
+(`results/scorecard/claude-code_claude-opus-5-6/20261224T165705Z/`): 57
+runs, 0 failed, 255 issues, 62 unjudged. A review took 71–234 s. As Claude
+Code reports the cost, the datasheets and the first run of each case cost
+about $30 at API prices, and the other two runs about $35.
 
-One run per case can't show how much the answers vary from run to run, so
-these numbers are not comparable one to one with the 3 runs per case of the
-baseline sweeps.
+The usage limit stopped 3 of the 57 runs at first (`usbc-buck-cin-far` run 3,
+`usbc-buck-no-fault` runs 2 and 3), and `from=` ran them again after the limit
+reset.
 
 Misses, by case kind:
 
 | Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
 |---|---|---|---|---|
-| Planted (11) | 11 | 9 | 11 | 0 |
-| Real bug (4) | 4 | 2 | 3 | 1 |
+| Planted (11) | 33 | 26 | 32 | 1 |
+| Real bug (4) | 12 | 5 | 7 | 5 |
 
-The miss is `artemia-fet-pinout`, which the gateway's model also missed in
-every run. `rust-board-usb-no-esd` ranked its bug #4,
-`enviro-node-usb-backfeed` #3 and `orbit-vdda-late` #2.
+The planted miss is one of wording: `rust-board-usb-no-esd` run 3 ranked the
+bug #5 as "no protection against static discharge", which the `Auto-check:`
+doesn't match. The real-bug misses are `artemia-fet-pinout` in all 3 runs and
+`lpddr5-fb-no-divider` in 2 of 3, where no issue names U8's FB pins.
+
+The rank of the bug changed between runs in 4 of the 15 cases with an
+`Auto-check:`: `lpddr5-fb-no-divider` (#1, missed, missed),
+`enviro-node-usb-backfeed` (#3, #2, #1), `usbc-buck-cin-far` (#1, #1, #2) and
+`rust-board-usb-no-esd` (#4, #4, missed). `orbit-vdda-late` ranked its bug #2
+in every run. The other 9 cases that found their bug ranked the bug #1 in every
+run.
+
+Beside the gateway model's last sweep of the same 19 cases, 3 runs each ("With
+board reworks, 2026-11-18" above):
+
+| | Claude Code | `meta/muse-spark-1.3-contributor` |
+|---|---|---|
+| Planted (33 runs): bug ranked #1 / at all | 26 / 32 | 22 / 32 |
+| Real bug (12 runs): bug ranked #1 / at all | 5 / 7 | 5 / 5 |
+| Issues | 255 | 195 |
+| Wrong | 47 | 53 |
+| Unjudged | 62 | 13 |
+| Unmodified boards (12 runs): issues / will-fail | 49 / 0 | 37 / 9 |
+
+The wrong counts can't be compared until the 62 unjudged issues have
+judgements.
 
 Issues judged wrong, per board:
 
 | Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
 |---|---|---|---|---|---|---|
-| rust-board (4 planted) | 4 | 20 | 5 | 9 | 0 | 6 |
-| orbit (4 planted) | 4 | 20 | 5 | 8 | 7 | 0 |
-| rp-micro (2 planted, 1 unmodified) | 3 | 8 | 2 | 3 | 2 | 1 |
-| `samd21-breakout-no-fault` | 1 | 5 | – | 1 | 2 | 2 |
-| `usbc-buck-no-fault` | 1 | 5 | – | 3 | 1 | 1 |
-| `usbc-buck-cin-far` | 1 | 5 | 1 | 2 | 1 | 1 |
-| `moist-sensor-no-fault` | 1 | 4 | – | 1 | 2 | 1 |
-| `furby-boot-cap` | 1 | 5 | 1 | 0 | 1 | 3 |
-| `artemia-fet-pinout` | 1 | 5 | 0 | 4 | 0 | 1 |
-| `enviro-node-usb-backfeed` | 1 | 5 | 1 | 3 | 0 | 1 |
-| `lpddr5-fb-no-divider` | 1 | 5 | 1 | 2 | 2 | 0 |
-| All | 19 | 87 | 16 | 36 | 18 | 17 |
+| rust-board (4 planted) | 12 | 57 | 14 | 26 | 0 | 17 |
+| orbit (4 planted) | 12 | 60 | 13 | 21 | 21 | 5 |
+| rp-micro (2 planted, 1 unmodified) | 9 | 22 | 6 | 8 | 5 | 3 |
+| `samd21-breakout-no-fault` | 3 | 15 | – | 3 | 5 | 7 |
+| `usbc-buck-no-fault` | 3 | 15 | – | 9 | 2 | 4 |
+| `usbc-buck-cin-far` | 3 | 15 | 3 | 6 | 2 | 4 |
+| `moist-sensor-no-fault` | 3 | 13 | – | 4 | 5 | 4 |
+| `furby-boot-cap` | 3 | 13 | 3 | 0 | 1 | 9 |
+| `artemia-fet-pinout` | 3 | 15 | 0 | 11 | 0 | 4 |
+| `enviro-node-usb-backfeed` | 3 | 15 | 3 | 8 | 0 | 4 |
+| `lpddr5-fb-no-divider` | 3 | 15 | 1 | 7 | 6 | 1 |
+| All | 57 | 255 | 43 | 103 | 47 | 62 |
 
-On the 4 unmodified boards the reviews raised 17 issues, none of them
-will-fail; 6 of the 17 are wrong and 5 unjudged.
+On the 4 unmodified boards (12 runs) the reviews raised 49 issues, none of
+them will-fail; 14 of the 49 are wrong and 16 unjudged.
 
-Read by hand, 6 issues match a `judged.md` entry about something else, so
-their verdicts say nothing about them. Counted wrong: `furby-boot-cap` #2,
-`moist-sensor-no-fault` #2, `usbc-buck-no-fault` #1 and `usbc-buck-cin-far`
-#5. Counted real: `usbc-buck-no-fault` #2 and `usbc-buck-cin-far` #2. The
-`judged.md` files are unchanged. `orbit-l2-shorted` counts 2 bugs because its
-issue about L1's part number also matches the `Auto-check:`.
+Only run 1 of each case was read by hand. In run 1, 6 issues match a
+`judged.md` entry about something else, so their verdicts say nothing about
+them. Counted wrong: `furby-boot-cap` #2, `moist-sensor-no-fault` #2,
+`usbc-buck-no-fault` #1 and `usbc-buck-cin-far` #5. Counted real:
+`usbc-buck-no-fault` #2 and `usbc-buck-cin-far` #2. The `judged.md` files are
+unchanged. `orbit-l2-shorted` run 1 counts 2 bugs because its issue about L1's
+part number also matches the `Auto-check:`.
 
 ### Codex, 2026-12-25
 

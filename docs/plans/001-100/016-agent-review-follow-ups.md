@@ -17,7 +17,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 2 | `facts` names the pages no fact cites | done |
 | 3 | `check` prints what is new, unchanged and accepted since the last review | done |
 | 4 | A test holds `review.sh` and `files.ts` to the same files | done |
-| 5 | Claude Code reviews each case three times | proposed |
+| 5 | Claude Code reviews each case three times | done |
 | 6 | The coding agents' issues have judgements | proposed |
 | 7 | `prepare` can write `data/datasheets/` on a Linux host | later |
 
@@ -184,7 +184,7 @@ had one finding, fixed: with a frontend image built before this step, `make up`
 keeps the image without `bash` and the test fails, so `AGENTS.md` now says to run
 `make build` after a pull that changes a `Dockerfile`. No review saw that fix.
 
-## 5. Claude Code reviews each case three times: proposed
+## 5. Claude Code reviews each case three times: done
 
 One run per case can't show how much the answers vary. The baseline has three.
 
@@ -198,13 +198,29 @@ Decided (2026-12-25): the loop runs both extra runs of each case. The runs use
 the user's Claude plan. The first sweep, which also read the datasheets, was $30
 at API prices, so two more runs are at most about $60.
 
-**Checks:** 57 runs in the scorecard, each failed run named.
+Decided (2026-12-25), default taken in loop: a run the usage limit stopped is
+run again with `from=`, since the coding agent never got to answer. The numbers
+stand beside the sweep of 2026-11-18, the gateway model's last one of the same 19
+cases. The baseline of 2026-11-14 has 18.
+
+Decided (2026-12-25), default taken in loop: no review round ran, since the
+step changes only docs.
+
+**Checks:** the scorecard held 19 runs before the step and holds 57 now, 0
+failed. Claude Code was still 2.1.358, so the runs went into the same sweep. Run
+1 of each case kept its scores. The usage limit stopped 3 runs on the first try
+(`usbc-buck-cin-far` run 3, `usbc-buck-no-fault` runs 2 and 3), and all 3
+answered on the second. The bug ranked #1 in 31 of 45 runs and was missed in 6;
+its rank changed between runs in 4 of 15 cases. The two added runs of each case
+cost about $35 at API prices. All lint and test targets passed (641 backend, 70
+frontend). Bugs found: none.
 
 ## 6. The coding agents' issues have judgements: proposed
 
-The three sweeps have 42 unjudged issues (17 Claude Code, 17 Codex, 8
-opencode), and step 5 adds more. In the Claude Code sweep, 6 issues also match a
-`judged.md` entry about something else (`evals/README.md` names them).
+The three sweeps have 87 unjudged issues (62 Claude Code, 17 Codex, 8
+opencode). In run 1 of the Claude Code sweep, 6 issues also match a `judged.md`
+entry about something else (`evals/README.md` names them); runs 2 and 3 haven't
+been read for such matches.
 
 - Each unjudged issue gets an entry in its case's `judged.md`, checked against
   the netlist and the datasheet, and marked `(draft)`. The scorecard counts
