@@ -776,3 +776,28 @@ verdicts were not read by hand for this sweep.
 
 The free usage limit stopped this sweep with 20 of its 23 datasheets read. A
 try 6 hours later was still refused, and the next one, after 7.5 hours, ran.
+
+The model behind `opencode/big-pickle` is not public: OpenCode Zen calls it a
+"stealth model", so it can change under the same name. A later
+`opencode/big-pickle` sweep may have run on another model.
+
+On 2026-12-25 the input tokens opencode reported for `opencode/big-pickle`
+matched the `gpt-oss` tokenizer on all 7 test texts. Each number is the tokens
+a text adds over a one-letter message. `opencode/big-pickle` was measured twice
+per text, with the same result; the other rows are counted with the public
+`tokenizer.json`:
+
+| Model | Japanese | Korean, Thai | Code | Digits | Emoji, symbols | Rare English | Russian, Arabic |
+|---|---|---|---|---|---|---|---|
+| `opencode/big-pickle` | 188 | 131 | 179 | 111 | 229 | 103 | 79 |
+| `gpt-oss-20b`, `gpt-oss-120b` | 188 | 131 | 179 | 111 | 229 | 103 | 79 |
+| `DeepSeek-V4-Flash`, `DeepSeek-V4.1-Flash-1214` | 158 | 135 | 179 | 111 | 174 | 107 | 103 |
+| `GLM-5.2`, `GLM-5.3-Flash`, `GLM-5.4` | 176 | 207 | 179 | 199 | 194 | 103 | 95 |
+| `GLM-4.6` | 179 | 211 | 179 | 199 | 209 | 103 | 95 |
+| `Qwen3.8-27B` | 134 | 107 | 202 | 311 | 224 | 103 | 75 |
+
+The match points to a tokenizer, not to one model. Other models can use the
+`gpt-oss` tokenizer, and a provider that estimates its token counts with the
+`gpt-oss` tokenizer would give the same numbers for any model. The main Kimi
+models and Llama were not compared: their `tokenizer.json` could not be
+downloaded.
