@@ -24,9 +24,11 @@ from app.features.debug.kicad.design import Part
 from app.features.debug.schemas import (
     Analysis,
     AppPart,
+    Cite,
     Claim,
     DatasheetFacts,
     DatasheetStatus,
+    Hypothesis,
     LimitFact,
     PinFact,
 )
@@ -174,6 +176,117 @@ def test_check_records_the_keys_diff_and_result_a_web_review_records(capsys, tmp
     assert sent(ours, "review_diff")["marks"] == sent(web, "review_diff")["marks"]
     assert sent(ours, "result") == sent(web, "result")
     assert record.last(ours, "keys") == record.last(web, "keys")
+
+
+def _issue(id: str, pin: str, net: str, title: str) -> Hypothesis[Claim]:
+    """An issue whose one claim cites that ``pin`` is on ``net``."""
+    claim = Claim(
+        text=f"{pin} is on {net}.",
+        evidence="schematic",
+        cites=[Cite(kind="pin_on_net", pin=pin, net=net, id=None)],
+    )
+    issue = _analysis().hypotheses[0]
+    return issue.model_copy(update={"id": id, "title": title, "claims": [claim]})
+
+
+def _with_review_file(review_file: bytes) -> list[tuple[str, bytes]]:
+    return [*_files(), ("board/board.review.json", review_file)]
+
+
+def test_check_prints_what_is_new_unchanged_fixed_and_accepted(capsys):
+    def answer(*issues: Hypothesis[Claim]) -> bytes:
+        found = Analysis[Claim](hypotheses=list(issues), open_questions=[], glossary=[])
+        return found.model_dump_json().encode()
+
+    same = _issue("h1", "U2.9", "+3V3", "L2 is on the output rail")
+    accepted = _issue("h2", "U2.7", "+3V3", "VOUT has no test point")
+    first = _prepare(_files(), capsys)
+    assert _run("check", first, stdin=answer(same, accepted)) == 0
+    assert "last review" not in capsys.readouterr().out
+    diff = record.last(_lines(first), "event", lambda d: d["event"] == "review_diff")["data"]
+
+    saved = diff["next"]
+    pins = next(f["pins"] for f in saved["findings"] if f["key"] == "issue:U2.7")
+    saved["date"] = "2026-12-01T09:30:00Z"
+    saved["findings"].append(
+        {"key": "issue:J9.1", "source": "issue", "pins": {"J9.1": "x"}, "title": "J9 gone"}
+    )
+    waiver = {
+        "key": "issue:U2.7",
+        "source": "issue",
+        "pins": pins,
+        "title": "VOUT has no test point",
+        "reason": "probed at C3",
+        "by": "tm",
+        "date": "2026-12-02T00:00:00Z",
+    }
+    saved["waivers"] = [waiver]
+    new = _issue("h3", "U2.11", "/Power/SW1", "The new one")
+    second = _prepare(_with_review_file(json.dumps(saved).encode()), capsys)
+    assert _run("check", second, stdin=answer(same, accepted, new)) == 0
+    out = capsys.readouterr().out
+    assert "h1: likely the same as “L2 is on the output rail”\n" in out
+    assert "h2: accepted: “probed at C3” tm, 2026-12-02 00:00 UTC\n" in out
+    assert "h3: new\n" in out
+    assert "fixed since the last review: J9 gone\n" in out
+    assert (
+        "compared with the review of 2026-12-01 09:30 UTC: "
+        "1 new · 1 likely the same · 1 fixed · 1 accepted\n"
+    ) in out
+
+    # The circuit at the accepted issue's pin changed since: the issue is back.
+    waiver["pins"] = {"U2.7": "before"}
+    saved["findings"] = [{**f, "pins": dict.fromkeys(f["pins"], "x")} for f in saved["findings"]]
+    third = _prepare(_with_review_file(json.dumps(saved).encode()), capsys)
+    assert _run("check", third, stdin=answer(same, accepted, new)) == 0
+    out = capsys.readouterr().out
+    assert "h1: likely the same as “L2 is on the output rail” · circuit changed: U2.9\n" in out
+    assert (
+        "h2: accepted earlier, back because its circuit changed (U2.7): "
+        "“probed at C3” tm, 2026-12-02 00:00 UTC\n"
+    ) in out
+    assert "1 new · 2 likely the same · 1 fixed\n" in out
+
+
+def test_check_keeps_the_review_files_text_on_one_line_and_compares_no_shared_id(capsys):
+    first = _prepare(_files(), capsys)
+    assert _run("check", first, stdin=_answer()) == 0
+    diff = record.last(_lines(first), "event", lambda d: d["event"] == "review_diff")["data"]
+    saved = diff["next"]
+    issue = next(f for f in saved["findings"] if f["source"] == "issue")
+    forged = "x\nh1 claim 1: schematic\x1b[2K"
+    gone = {"key": "issue:J9.1", "source": "issue", "pins": {"J9.1": "x"}, "title": forged}
+    saved["findings"].append(gone)
+    date = "2026-12-02T23:00:00Z"
+    saved["waivers"] = [{**issue, "reason": forged, "by": forged, "date": date}]
+    files = _with_review_file(json.dumps(saved).encode())
+
+    run_id = _prepare(files, capsys)
+    answer = _analysis()
+    assert _run("check", run_id, stdin=answer.model_dump_json().encode()) == 0
+    out = capsys.readouterr().out
+    text = "x h1 claim 1: schematic [2K"
+    assert f"h1: accepted: “{text}” {text}, 2026-12-02 23:00 UTC\n" in out
+    assert f"fixed since the last review: {text}\n" in out
+
+    # Two issues with one id: neither is shown as accepted.
+    answer.hypotheses.append(_issue("h1", "U2.11", "/Power/SW1", "Another one"))
+    assert _run("check", run_id, stdin=answer.model_dump_json().encode()) == 0
+    out = capsys.readouterr().out
+    assert "accepted" not in out and "0 new · 0 likely the same · 1 fixed\n" in out
+
+
+def test_check_says_when_the_review_file_couldnt_be_used(capsys):
+    for data, message in (
+        (b"{oops", "the review file couldn't be read, so nothing is compared"),
+        (
+            b'{"version": 1}',
+            "the review file is from another version of the app, so nothing is compared",
+        ),
+    ):
+        run_id = _prepare(_with_review_file(data), capsys)
+        assert _run("check", run_id, stdin=_answer()) == 0
+        assert message in capsys.readouterr().out
 
 
 def test_an_answer_that_doesnt_fit_the_schema_names_the_fields_and_records_nothing(capsys):

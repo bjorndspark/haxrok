@@ -20,7 +20,9 @@ command here calls a model.
   ``input.md`` again with the datasheets' facts.
 - ``check <run id>`` reads the answer on stdin, checks it against the recorded
   context, appends it and the result to the run's record, and prints each
-  claim's label and why a claim was downgraded.
+  claim's label and why a claim was downgraded. When the project has a review
+  file, it also prints which issues are new, likely the same, fixed and
+  accepted since the last review.
 
 Exits 2 when the project can't be read or isn't the prepared one, the run
 wasn't prepared here, the ref has no datasheet to read, the answer or the
@@ -60,7 +62,11 @@ from app.features.debug.schemas import (  # noqa: E402
     CheckedAnalysis,
     Claim,
     DatasheetFacts,
+    IssueMark,
+    ReviewDiff,
+    WaiverHit,
 )
+from app.features.debug.spice.rc import one_line  # noqa: E402
 
 INSTRUCTIONS = f"""\
 # 1. Review the schematic
@@ -255,17 +261,88 @@ def context(run_id: str, stdin: IO[bytes]) -> int:
     return 0
 
 
-def report(result: CheckedAnalysis) -> str:
-    """Each claim with its label after the check, then the problems."""
+# Why a review file that was sent isn't compared with. These words and those
+# of ``_mark``, ``_accepted`` and ``_compared`` are the web page's
+# (``session.diff`` and ``hypothesis`` in features/debug/messages.ts).
+NOTES = {
+    "unreadable": "the review file couldn't be read, so nothing is compared",
+    "unknown_version": (
+        "the review file is from another version of the app, so nothing is compared"
+    ),
+}
+
+
+def _mark(mark: IssueMark) -> str:
+    """How an issue compares with the last review's issues. Text from the
+    review file, which anyone can edit, goes through ``one_line`` here and
+    below: a line break in it would print as a line of ``check``'s own."""
+    if mark.mark == "new":
+        return "new"
+    changed = f" · circuit changed: {', '.join(mark.changed_pins)}" if mark.changed_pins else ""
+    return f"likely the same as “{one_line(mark.earlier or '')}”{changed}"
+
+
+def _accepted(hit: WaiverHit) -> str:
+    """Who accepted an issue and why, and whether its circuit changed since."""
+    lapsed = f"accepted earlier, back because its circuit changed ({', '.join(hit.lapsed_pins)})"
+    w = hit.waiver
+    # The web page shows the date in the browser's zone, so this one names its own.
+    said = f"“{one_line(w.reason)}” {one_line(w.by)}, {w.date:%Y-%m-%d %H:%M %Z}"
+    return f"{lapsed if hit.lapsed_pins else 'accepted'}: {said}"
+
+
+def _compared(diff: ReviewDiff) -> list[str]:
+    """The fixed issues and the counts, or why nothing is compared; nothing
+    without a review file. An accepted issue is out of the other counts."""
+    if diff.baseline_date is None:
+        return [NOTES[diff.note]] if diff.note else []
+    quiet = {hit.id for hit in diff.waived if not hit.lapsed_pins}
+    marks = [m.mark for m in diff.marks if m.id not in quiet]
+    counts = [
+        f"{marks.count('new')} new",
+        f"{marks.count('unchanged')} likely the same",
+        f"{len(diff.fixed)} fixed",
+    ]
+    if quiet:
+        counts.append(f"{len(quiet)} accepted")
+    return [
+        *(f"fixed since the last review: {one_line(f.title)}" for f in diff.fixed),
+        f"compared with the review of {diff.baseline_date:%Y-%m-%d %H:%M %Z}: "
+        + " · ".join(counts),
+    ]
+
+
+def report(result: CheckedAnalysis, diff: ReviewDiff) -> str:
+    """Each issue with how it compares with the last review and each claim's
+    label after the check, then the problems and the comparison's counts."""
     lines: list[str] = []
+    ids = [h.id for h in result.hypotheses]
+    # The diff names an issue by its id only, so issues that share one get no
+    # comparison: one's acceptance would show on the other.
+    shared = {id for id in ids if ids.count(id) > 1}
+    diff = diff.model_copy(
+        update={
+            "marks": [m for m in diff.marks if m.id not in shared],
+            "waived": [hit for hit in diff.waived if hit.id not in shared],
+        }
+    )
+    marks = {m.id: m for m in diff.marks}
+    waived = {hit.id: hit for hit in diff.waived}
     claims = [c for h in result.hypotheses for c in h.claims]
     for h in result.hypotheses:
         lines.append(f"{h.id} [{h.severity or 'no severity'}] {h.title}")
+        hit = waived.get(h.id)
+        # As on the web page, an accepted issue shows no mark until it lapses.
+        if h.id in marks and (hit is None or hit.lapsed_pins):
+            lines.append(f"{h.id}: {_mark(marks[h.id])}")
+        if hit is not None:
+            lines.append(f"{h.id}: {_accepted(hit)}")
         for i, c in enumerate(h.claims, start=1):
             lines += [f"{h.id} claim {i}: {replay.label(c)}", f"  {c.text}"]
     lines += [f"problem in {p.where}: {p.message}" for p in result.problems]
     downgraded = sum(c.downgraded for c in claims)
     lines.append(f"{len(claims)} claims, {downgraded} downgraded")
+    lines += _compared(diff)
     return "\n".join(lines)
 
 
@@ -275,13 +352,13 @@ def check(run_id: str, stdin: IO[bytes]) -> int:
     if recorder is None or (analysis := _parsed(Analysis[Claim], stdin, "answer")) is None:
         return 2
     try:
-        result = answer.check(record.load(recorder.path), analysis, recorder)
+        result, diff = answer.check(record.load(recorder.path), analysis, recorder)
     except ValueError as e:
         print(f"can't check {run_id}: {e}", file=sys.stderr)
         return 2
     if recorder.failed:
         return _unwritten(recorder)
-    print(report(result))
+    print(report(result, diff))
     return 0
 
 

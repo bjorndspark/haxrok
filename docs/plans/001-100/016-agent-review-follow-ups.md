@@ -15,7 +15,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 |---|---|---|
 | 1 | `check` no longer takes a voltage or a part's value for a net or a pin | done |
 | 2 | `facts` names the pages no fact cites | done |
-| 3 | `check` prints what is new, unchanged and accepted since the last review | proposed |
+| 3 | `check` prints what is new, unchanged and accepted since the last review | done |
 | 4 | A test holds `review.sh` and `files.ts` to the same files | proposed |
 | 5 | Claude Code reviews each case three times | proposed |
 | 6 | The coding agents' issues have judgements | proposed |
@@ -100,7 +100,7 @@ The rest: `mypy` refused the untyped tuple of facts in `cited_pages`, fixed with
 a type. Round 1 (`claude`, Opus 5.6, `/code-review medium` on this step's diff)
 had no findings. The round started before the `mypy` fix.
 
-## 3. `check` prints what is new, unchanged and accepted since the last review: proposed
+## 3. `check` prints what is new, unchanged and accepted since the last review: done
 
 The `review_diff` event already records how each issue compares with the
 project's review file, and `check` doesn't print it.
@@ -110,9 +110,36 @@ project's review file, and `check` doesn't print it.
   stays as it is.
 - The skill's report says which issues are new, unchanged, fixed or accepted.
 
-**Checks:** a test in `backend/tests/scripts/test_review.py`, with a review file
-that has an unchanged, a fixed and an accepted issue, fails before the change
-and passes after.
+Decided (2026-12-25), default taken in loop: a review file that can't be used
+gets the web page's sentence for it, since `check` would otherwise look as if the
+project had no review file. As on the web page, an accepted issue is out of the
+other counts, and is back when its circuit changed.
+
+Decided (2026-12-25), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+Proposed: `check` writes the next review file. Only the web page can save one
+today, so a coding agent's review can't become the baseline of the next review.
+
+Proposed: the web page shows no mark or acceptance for issues that share an id.
+It looks both up by id, as `check` did before round 1's fix.
+
+**Checks:** three tests in `backend/tests/scripts/test_review.py`: one with a
+new, an unchanged, a fixed and an accepted issue, one with a review file that
+can't be used, and one for round 1's fixes. All three failed on the old code,
+tried on a copy of the backend, and pass after. No recorded run has a review
+file, and no coding agent has run the changed skill. All lint and test targets
+passed (641 backend, 68 frontend). Copies: `grep` for `likely the same`,
+`circuit changed` and `isprintable` found the web page's words in
+`frontend/src/features/debug/messages.ts:185-211`, which a comment at `NOTES`
+names, and `one_line` (`spice/rc.py:74`), which `check` now uses in place of a
+second copy. Names: `grep` for `_mark`, `_accepted`, `_compared` and `NOTES`
+found no other use in the backend. Bugs found: Round 1 (`claude`, Opus 5.6,
+`/code-review medium` on this step's diff) had three findings, all fixed: a line
+break in the review file's text could forge a line of `check`'s output; the
+acceptance date named no time zone; and an issue that shared its id with an
+accepted one was printed as accepted. No review saw those fixes.
 
 ## 4. A test holds `review.sh` and `files.ts` to the same files: proposed
 

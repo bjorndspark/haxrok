@@ -29,14 +29,16 @@ from app.features.debug.schemas import (
     Claim,
     DatasheetFacts,
     DatasheetStatus,
+    ReviewDiff,
 )
 
 
 def check(
     lines: Sequence[dict[str, Any]], analysis: Analysis[Claim], recorder: record.Recorder
-) -> CheckedAnalysis:
+) -> tuple[CheckedAnalysis, ReviewDiff]:
     """Check ``analysis`` against the context in ``lines``, the run's record,
     and append the answer, the keys, the diff and the result to ``recorder``.
+    Returns the result, and the diff against the project's review file.
     Each call adds its own lines; a reader takes the last. Raises
     ``ValueError`` for a record ``prepare_review`` didn't write."""
     given = record.last(lines, "input")
@@ -68,7 +70,7 @@ def check(
     )
     recorder.append("event", {"event": "review_diff", "data": diff})
     recorder.append("event", {"event": "result", "data": checked})
-    return checked
+    return checked, diff
 
 
 @dataclass(frozen=True)

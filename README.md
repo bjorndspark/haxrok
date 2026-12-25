@@ -130,7 +130,9 @@ skill when started in this repo.
 3. The coding agent runs `./scripts/agent/review.sh`, which parses the project
    and looks up each IC's datasheet. The coding agent reads the datasheets and
    writes the review, `review.sh` checks the references each claim cites, and
-   the coding agent reports the issues. The prepared input, the facts read from
+   the coding agent reports the issues. With a review file next to the
+   `.kicad_pro`, the report also says which issues are new, unchanged, fixed or
+   accepted since the last review. The prepared input, the facts read from
    the datasheets and the answer stay in `data/agent/<run id>/`.
 
 The one command that needs a permission is `./scripts/agent/review.sh`, which

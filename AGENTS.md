@@ -156,9 +156,11 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
   `./scripts/agent/review.sh context <run id> <project folder> [--pcb]`
   writes the input again with those facts;
   `./scripts/agent/review.sh check <run id> <answer.json>` checks the agent's
-  answer and prints each claim's label (`backend/scripts/review.py`). The
-  skill `review-board` (`skills/review-board/SKILL.md`) runs all four and
-  writes the facts and the answer between
+  answer and prints each claim's label and, when the project has a review
+  file, what is new, fixed and accepted since the last review
+  (`backend/scripts/review.py`). The skill `review-board`
+  (`skills/review-board/SKILL.md`) runs all four and writes the facts and the
+  answer between
 - `make docs` — regenerate `docs/architecture/api/routes.md` from the route
   table; run after changing routes
 - CI runs the same checks on GitHub Actions (`.github/workflows/`) on pushes
@@ -219,4 +221,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `docs/plans/001-100/016-agent-review-follow-ups.md`: steps 3-6.
+1. `docs/plans/001-100/016-agent-review-follow-ups.md`: steps 4-6.
