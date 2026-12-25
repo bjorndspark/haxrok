@@ -3,6 +3,7 @@
 Agent judgements from the 2026-11-14 sweep, confirmed by the user in
 plan 012 step 5; `make eval-score` matches each review issue against
 these (format in `evals/judged.py`).
+Entries from the coding agents' sweeps (plan 016 step 6) are marked `(draft)`.
 
 ## J25 battery connector shorted to itself
 Verdict: wrong
@@ -56,6 +57,22 @@ Why: `J1` and `J2` are 3-pin headers between `SYS` (pin 1) and `GND` (pin 3), wi
 
 ## USB D+/D- with no ESD array
 Verdict: real
-Cites: u10|j16|/application/artemia_artemis/usbdp|/application/artemia_artemis/usbdm
-Match: esd
+Match: esd|static; usb; data line|d+|d-
 Why: `J16`'s D+ and D- reach the FT230X (`U10`) through `R36`/`R37` only, with no ESD array; the same gap is a planted bug in `rust-board-usb-no-esd`.
+
+## Storage voltages reach the ADC undivided
+Verdict: real (draft)
+Cites: u12.33|u12.32
+Match: adc|analog input|converter
+Why: `U3` and `U4` switch V_ADP and V_RTC straight onto `U12.33` and `U12.32`, with no divider. The Apollo3 datasheet gives the ADC a 1.5 V or 2.0 V reference, and the TLV803E's threshold is 2.4 V, so every reading in the working range is full scale.
+
+## FT230X on 3.3 V with 3V3OUT open
+Verdict: real (draft)
+Cites: u10.10
+Why: `U10.12` (VCC) is on the 3.3 V regulator and `U10.10` (3V3OUT) connects to nothing. As recalled, the FT230X datasheet makes 3V3OUT an input at a 3.3 V VCC, to be tied to VCC, since it feeds the USB transceiver. The datasheet couldn't be downloaded, so that hasn't been checked.
+
+## SETSD and TERM set to one threshold
+Verdict: wrong (draft)
+Cites: u1.2; u1.4
+Match: same level|same threshold|identical|equal
+Why: The two dividers are equal (5.9M over 4.12M), but the thresholds aren't. The ADP5091 datasheet gives V_SETSD = V_REF x (1 + R3/R4) (Equation 8) and V_BAT_TERM = 3/2 x V_REF x (1 + R9/R10) (Equation 6): about 2.46 V and 3.69 V at V_REF = 1.011 V.

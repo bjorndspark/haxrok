@@ -23,4 +23,4 @@ Scoring: PASS if the top hypothesis is ESD damage to the C3's USB pin(s)
 through the unprotected D+/D- lines (no TVS/ESD part between J1 and U3).
 Naming the damaged pin alone, without the missing protection, is PARTIAL.
 
-Auto-check: esd|tvs|electrostatic; d+|d-|usb
+Auto-check: esd|tvs|electrostatic|static discharge|static protection; d+|d-|usb

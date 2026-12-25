@@ -3,6 +3,7 @@
 Agent judgements from the 2026-11-14 sweep, confirmed by the user in
 plan 012 step 5; `make eval-score` matches each review issue against
 these (format in `evals/judged.py`).
+Entries from the coding agents' sweeps (plan 016 step 6) are marked `(draft)`.
 
 ## Translator DIR2 strapped opposite DIR1, half of each bus reversed
 Verdict: real
@@ -25,10 +26,15 @@ Verdict: real
 Match: 0.65
 Why: Every translator's VCCB is on +0V5 (LPDDR5 VDDQ), and the SN74AXC8T245 is specified from 0.65 V. It may work, as the review says, but nothing guarantees it.
 
+## Translator OE and DIR lines float until the host drives them
+Verdict: real (draft)
+Cites: /sodimm/~{trans_oe}
+Match: float|pull
+Why: `/SODIMM/~{TRANS_OE}` and the DQ direction lines run from `J1` to the translators with no pull resistor. The SN74AXC8T245 datasheet says to tie OE to VCCA through a pull-up to keep the outputs off during power up and down, and that control inputs mustn't float. A host with its own pull-ups avoids it, so it rates "may fail".
+
 ## Shared I2C has no pull-ups
 Verdict: wrong
-Cites: r26|r27
-Match: pull
+Match: i2c|i²c; pull-up|pullup|pull resistor|pull them up|pulls them up
 Why: The board is a SODIMM-format module; its EEPROM and PMIC hang on the host's SMBus (HSCL/HSDA), and the host carries the pull-ups, as on any memory module.
 
 ## QWIIC J3 power floating, D1 miswired

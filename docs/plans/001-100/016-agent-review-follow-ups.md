@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-25 | 2026-12-25 | in progress | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
+| 2026-12-25 | 2026-12-26 | done | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
 
 Plan 015 lets a coding agent write a pre-fab review, and left seven proposals
 undone. The reviews that ran show why they matter. `check` downgraded true
@@ -18,7 +18,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 3 | `check` prints what is new, unchanged and accepted since the last review | done |
 | 4 | A test holds `review.sh` and `files.ts` to the same files | done |
 | 5 | Claude Code reviews each case three times | done |
-| 6 | The coding agents' issues have judgements | proposed |
+| 6 | The coding agents' issues have judgements | done |
 | 7 | `prepare` can write `data/datasheets/` on a Linux host | later |
 
 ## 1. `check` no longer takes a voltage or a part's value for a net or a pin: done
@@ -215,7 +215,7 @@ its rank changed between runs in 4 of 15 cases. The two added runs of each case
 cost about $35 at API prices. All lint and test targets passed (641 backend, 70
 frontend). Bugs found: none.
 
-## 6. The coding agents' issues have judgements: proposed
+## 6. The coding agents' issues have judgements: done
 
 The three sweeps have 87 unjudged issues (62 Claude Code, 17 Codex, 8
 opencode). In run 1 of the Claude Code sweep, 6 issues also match a `judged.md`
@@ -234,9 +234,71 @@ been read for such matches.
 
 `Manual:` the user reads the draft entries and confirms or corrects them.
 
-**Checks:** `unjudged.md` is empty in the three sweeps after scoring again. No
-issue that a narrowed entry still should match is lost: the Log lists each
-issue whose judgement changed.
+Decided (2026-12-26), default taken in loop: an issue that says the same as a
+confirmed entry widens that entry's `Match:`, and the entry stays confirmed. Only
+a new judgement is a `(draft)` entry. An entry that caught an issue about
+something else is narrowed, or the new entry stands before it, since the first
+match wins.
+
+Decided (2026-12-26), default taken in loop: `rust-board-usb-no-esd`'s
+`Auto-check:` takes "static discharge", the words Claude Code ranked the bug #5
+in, and "static protection", its words on other boards. The reason is the same as
+for "straight through".
+
+Decided (2026-12-26), default taken in loop: entries are written for the three
+sweeps only. The unjudged issues of the `meta/muse-spark-1.3-contributor` and
+`openai/gpt-6-luna` sweeps stay, unless a new entry matches them.
+
+Decided (2026-12-26), default taken in loop: a verdict that rests on a number
+nobody could check says so in its `Why:`. The numbers are the FT230X's 3V3OUT
+rule, the MIC2288's feedback voltage and the USB PD and Type-C levels.
+
+Decided (2026-12-26), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** `make eval-score from=` ran on all 15 saved sweeps with no failure.
+`unjudged.md` is empty in the three sweeps, where it held 62, 17 and 8 issues.
+The 19 cases have 36 different new `(draft)` entries, and a board's cases share
+theirs. The two about Q1's gate have other verdicts in `rust-board-part-ratings`,
+where R15 is planted at 100R. No number of the baseline moved. Two bugs that counted as missed are
+found: Codex's `orbit-uart-swapped` #1 and Claude Code's `rust-board-usb-no-esd`
+run 3 #5. All lint and test targets passed (641 backend, 70 frontend).
+
+An issue that had a judgement has another one now in 40 cases. "2026-11-17" and
+"2026-11-18" are the `meta/muse-spark-1.3-contributor` sweeps in
+`evals/README.md`:
+
+| Entry before | Entry now | Issues |
+|---|---|---|
+| TPS3839 holds EN low for minutes (wrong) | Motor current on +3V3 can reset the ESP32 (real) | `furby-boot-cap`: Claude Code run 1 #2 |
+| Shared I2C has no pull-ups (wrong) | Translator OE and DIR lines float until the host drives them (real) | `lpddr5-fb-no-divider`: Claude Code run 3 #4 |
+| VCC input range never defined (wrong) | D4 conducts on the supply or the RS-485 bus (wrong) | `moist-sensor-no-fault`: Claude Code run 1 #2 |
+| VCC input range never defined (wrong) | Q1 has no part number, and its gate sees the full supply (wrong) | `moist-sensor-no-fault`: Claude Code run 2 #3, opencode #3 |
+| VCC input range never defined (wrong) | D4 shorts a reversed supply ahead of Q1 (wrong) | `moist-sensor-no-fault`: opencode #2 |
+| VCC input range never defined (wrong) | none (unjudged) | `moist-sensor-no-fault`: `openai/gpt-6-luna` run 2 #1 |
+| RS485 DE shares ISP SCK (wrong) | I2C lines have no pull-ups (wrong) | `moist-sensor-no-fault`: `openai/gpt-6-luna` run 1 #2, run 2 #2 |
+| RESET has no pull-up (wrong) | SWCLK has no pull-up (real) | `samd21-breakout-no-fault`: Claude Code run 1 #3, run 2 #3 |
+| Two Schottkys in series from VBUS (real) | Charger supplied one diode drop below USB (real) | Claude Code: `rust-board-fb-swapped` run 1 #4, run 2 #4, run 3 #4; `rust-board-i2c-vbus` run 1 #5, run 3 #5; `rust-board-part-ratings` run 1 #5, run 3 #5; `rust-board-usb-no-esd` run 1 #3, run 3 #2 |
+| Two Schottkys in series from VBUS (real) | Q1 turns on slowly when USB is unplugged (real) | `rust-board-usb-no-esd`: Claude Code run 2 #2 |
+| Two Schottkys in series from VBUS (real) | D4's leakage lifts Q1's gate on battery (real) | `rust-board-usb-no-esd`: Claude Code run 3 #4 |
+| 32k crystal fitted with load caps and R12 DNP (real) | R12 shorts the 32k crystal (wrong) | `rust-board-usb-no-esd`: opencode #1 |
+| USB D+/D- with no ESD array (real) | USB connector shield left floating (real) | `orbit-boot0-high`: opencode #4 |
+| USB-C shield left floating (real) | Copper around J1 closer than the board's rules (real) | `usbc-buck-cin-far`: Claude Code run 1 #2, run 3 #3, 2026-11-18 run 1 #4, run 2 #4; `usbc-buck-no-fault`: Claude Code run 1 #2, run 2 #2, run 3 #1, 2026-11-17 run 1 #2, run 2 #2, 2026-11-18 run 2 #4 |
+| CC1/CC2 into the LM358 with no ESD protection (real) | Copper around J1 closer than the board's rules (real) | `usbc-buck-cin-far`: Claude Code run 2 #3, 2026-11-17 run 1 #5 |
+| CC REF stuck at 5 V, buck never enables (wrong) | CC thresholds move with the USB voltage (real) | `usbc-buck-cin-far`: Claude Code run 1 #5 |
+| CC REF stuck at 5 V, buck never enables (wrong) | USB PD messages on CC switch the output off (real) | `usbc-buck-cin-far`: Claude Code run 3 #1 |
+| J5 "5V conn." carries BUCK-EN, not +5V (wrong) | USB PD messages on CC switch the output off (real) | `usbc-buck-no-fault`: Claude Code run 1 #1, run 2 #1 |
+
+The `Manual:` read of the draft entries was not done. Bugs found: The rest: two
+new entries caught another issue in the `meta/muse-spark-1.3-contributor`
+sweeps, fixed by narrowing them. Round 1 (`claude`, Opus 5.6, `/code-review
+medium` on this step's diff) had four findings, all fixed: issues about SWCLK and
+RESET together were counted wrong; two entries about Q1's gate were real in
+`rust-board-part-ratings`, where they are false; the `Auto-check:` of
+`rust-board-usb-no-esd` didn't take "static protection"; and the entry about the
+copper around J1 missed two issues of the 2026-11-18 sweep. No review saw those
+fixes.
 
 ## 7. `prepare` can write `data/datasheets/` on a Linux host: later
 
