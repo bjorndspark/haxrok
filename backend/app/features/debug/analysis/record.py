@@ -51,6 +51,7 @@ from pydantic import BaseModel
 
 from app.core.clock import get_clock
 from app.core.logging import get_logger
+from app.core.owner import make_folder, match_parent_owner
 from app.features.debug.analysis.context import ReviewContext
 from app.features.debug.analysis.evidence import EvidenceContext
 from app.features.debug.analysis.review_file import Baseline
@@ -118,9 +119,10 @@ class FileRecorder:
                 ensure_ascii=False,
                 default=_encode,
             )
-            self._path.parent.mkdir(parents=True, exist_ok=True)
+            make_folder(self._path.parent)
             with self._path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
+            match_parent_owner(self._path)
         except Exception:
             if not self._failed:
                 logger.warning(

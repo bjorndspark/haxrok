@@ -31,4 +31,23 @@ if [ "${ENVIRONMENT:-}" = "development" ]; then
   fi
 fi
 
+# On a Linux host, scripts/agent/review.sh writes these folders as the user, and
+# an earlier version of the server left them to root. Give them the owner of
+# data/; app/core/owner.py does the same for what the server saves from now on.
+# On macOS a container sees one owner everywhere, so nothing changes there.
+if [ "$(id -u)" = 0 ]; then
+  # The settings and defaults of app/core/config.py; a folder outside data/ is
+  # left alone.
+  for dir in "${DATASHEET_DIR:-data/datasheets}" "${SPICE_MODEL_DIR:-data/models}" \
+    "${DEBUG_RUN_DIR:-data/runs}"; do
+    case "$dir" in
+      *..*) continue ;;
+      data/?* | "$PWD"/data/?*) ;;
+      *) continue ;;
+    esac
+    [ -d "$dir" ] || continue
+    chown -Rh --reference=data "$dir" || echo "couldn't give $dir the owner of data/" >&2
+  done
+fi
+
 exec "$@"

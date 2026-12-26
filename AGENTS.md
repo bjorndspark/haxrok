@@ -26,7 +26,7 @@ the whole contract. `DECISIONS.md` holds the few trade-offs worth recording.
 backend/app/
   main.py                # composition root — routers, middleware, mounts
   core/                  # platform plumbing: config, clock, logging,
-                         # errors, responses, middleware, redis, ai/
+                         # errors, responses, middleware, redis, owner, ai/
   features/<name>/       # schemas.py, service.py, router.py
   features/debug/        # split into folders, bottom layer first:
     schemas/             # the feature's Pydantic models
@@ -223,5 +223,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `016-agent-review-follow-ups.md` step 7.
-2. `015-review-from-an-agent.md` step 6.
+1. `015-review-from-an-agent.md` step 6.

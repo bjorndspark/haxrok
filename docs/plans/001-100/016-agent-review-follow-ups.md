@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-25 | 2026-12-26 | in progress | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
+| 2026-12-25 | 2026-12-26 | done | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
 
 Plan 015 lets a coding agent write a pre-fab review, and left seven proposals
 undone. The reviews that ran show why they matter. `check` downgraded true
@@ -19,7 +19,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 4 | A test holds `review.sh` and `files.ts` to the same files | done |
 | 5 | Claude Code reviews each case three times | done |
 | 6 | The coding agents' issues have judgements | done |
-| 7 | `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host | proposed |
+| 7 | `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host | done |
 
 ## 1. `check` no longer takes a voltage or a part's value for a net or a pin: done
 
@@ -300,7 +300,7 @@ RESET together were counted wrong; two entries about Q1's gate were real in
 copper around J1 missed two issues of the 2026-11-18 sweep. No review saw those
 fixes.
 
-## 7. `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host: proposed
+## 7. `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host: done
 
 On a Linux host the backend server runs as root and `prepare` as the user, so
 `prepare` can't write a folder the server created. `prepare` says so and exits
@@ -326,11 +326,42 @@ Decided (2026-12-26):
   created itself.
 - This step comes before plan 015 step 6, which writes to `data/models/`.
 
-**Checks:**
+Decided (2026-12-26), picked in the build:
 
-- In the `ubuntu:24.04` container, `review.sh prepare` as a user who isn't root
-  exits 2 before the fix, and exits 0 after it with the datasheet saved in
-  `data/datasheets/`. The same user can write `data/models/` after the fix.
-- `make lint` and `make test` on macOS.
-- Not covered: the Docker on this machine is arm64, so an x86-64 Linux host stays
-  untried.
+- The server gives each folder and file it saves in `data/` the owner of the
+  folder above it (`make_folder` and `match_parent_owner` in `backend/app/core/owner.py`). Handing
+  over the folders alone isn't enough: the server saves a datasheet with mode
+  0600 and a model's folder with mode 0700, so the user could neither read a
+  model nor replace it.
+- `backend/docker-entrypoint.sh` hands over the folders that an earlier version
+  of the app left to root, each time the backend container starts. The script
+  follows `DATASHEET_DIR`, `SPICE_MODEL_DIR` and `DEBUG_RUN_DIR`, and leaves a
+  folder outside `data/` alone.
+- `data/runs/` gets the same fix. The server creates `data/runs/` the same way,
+  and `prepare` exits 2 when it can't write the run's record.
+- The server still runs as root. Running the server as the user would also need
+  a new owner for `.venv`, the `uv` cache and `logs/`, which is a larger change.
+- No folder's mode changes, so no other user gets write access.
+
+**Checks:** `backend/tests/test_owner.py` (5 tests): 2 tests of the owner
+failed before the fix, 2 more came with Round 1's fix, and all 5 pass. CI
+doesn't run as root, so it skips those 4 tests; `make test` runs them. In an `ubuntu:24.04` container with
+Docker inside, on `rp-micro-ldo-en`, a web review made the server create the
+folders, owned by root. Before the fix `prepare` exited 2 (`Permission denied`
+in `data/datasheets/`), and the user couldn't save a model. After the fix and a
+restart, the old folders belonged to the user, `prepare` exited 0, and the user
+read, added and replaced models in `data/models/`. The same held with the three
+folders deleted and created again by the fixed server. `SpiceModelStore.put` was
+called by a script for these checks, because no model was found for the board. On
+macOS, the entrypoint ran on a scratch folder and changed no owner. All lint and
+test targets passed (646 backend, 70 frontend). Not covered: Redis didn't start
+in the nested Docker (its memory limit failed), and the app ran without Redis;
+the frontend wasn't started there; the Docker on this machine is arm64, so an
+x86-64 Linux host stays untried. Copies: `grep` for `chown`, `geteuid` and
+`--reference` found only `owner.py` and `docker-entrypoint.sh`, which name
+each other. Names: `grep` for `owner` and `owned` found no other name for the
+idea in `backend/app`. Bugs found: Round 1 (`claude`, `/code-review medium` on
+this step's diff, as a forked skill on Opus 5.6) had one finding, fixed: a folder
+moved by a setting stayed root's, and so did a folder created on the way to it.
+No review saw that fix; the checks in the `ubuntu:24.04` container ran again
+after it.

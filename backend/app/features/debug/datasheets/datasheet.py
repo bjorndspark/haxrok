@@ -35,6 +35,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.owner import make_folder, match_parent_owner
 from app.features.debug.kicad.design import Part
 from app.features.debug.schemas import DatasheetStatus
 
@@ -172,7 +173,7 @@ class DatasheetStore:
         """Write atomically: the PDF first, then the record that makes it
         count, so a crash in between leaves no half-kept datasheet."""
         pdf, meta = self._paths(key)
-        self.root.mkdir(parents=True, exist_ok=True)
+        make_folder(self.root)
         _write_atomic(pdf, body)
         _write_atomic(meta, json.dumps({"source": source, "url": url}).encode())
         return Stored(pdf, source, url)
@@ -187,6 +188,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
+        match_parent_owner(Path(tmp))
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

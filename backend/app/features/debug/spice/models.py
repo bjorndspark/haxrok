@@ -39,6 +39,7 @@ from urllib.parse import urljoin, urlsplit
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.owner import make_folder, match_parent_owner
 from app.features.debug.datasheets.datasheet import Fetched, Fetcher, lcsc_record, part_key
 from app.features.debug.kicad.design import Part
 from app.features.debug.kicad.project import MODEL_SUFFIXES
@@ -310,13 +311,15 @@ class SpiceModelStore:
     def put(self, key: str, files: Sequence[tuple[str, bytes]], url: str) -> Kept:
         """Write the files and the record into a fresh folder, then move it
         into place, so a crash in between leaves no half-kept model."""
-        self.root.mkdir(parents=True, exist_ok=True)
+        make_folder(self.root)
         folder = self._folder(key)
         tmp = Path(tempfile.mkdtemp(dir=self.root, prefix=".tmp-"))
         try:
             for name, data in files:
                 (tmp / name).write_bytes(data)
             (tmp / self.RECORD).write_text(json.dumps({"source": "web", "url": url}), "utf-8")
+            for path in (tmp, *tmp.iterdir()):  # the folder first: its files take its owner
+                match_parent_owner(path)
             if folder.exists():
                 shutil.rmtree(folder)  # a folder without a record, from an older run
             os.replace(tmp, folder)
