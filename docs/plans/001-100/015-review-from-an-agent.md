@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-25 | done | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-26 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -41,7 +41,7 @@ Four constraints shape the plan:
 | 3 | The agent reads the datasheets | done |
 | 4 | An agent's reviews are scored against the baseline | done |
 | 5 | The skill works in Codex and opencode | done |
-| 6 | The agent runs the simulations | later |
+| 6 | The agent runs the simulations, with a report for each one | proposed |
 | 7 | The agent debugs from bench symptoms | later |
 | 8 | A plugin and an MCP server | later |
 
@@ -409,12 +409,70 @@ logs leave out some commands. For the free usage limit, `eval.sh` and
 fourth, no opencode scores in `evals/README.md`, was fixed when the sweep
 finished. No review saw those fixes.
 
-## 6. The agent runs the simulations: later
+## 6. The agent runs the simulations, with a report for each one: proposed
 
-`scripts/agent/review.sh simulate` would run the RC and vendor-model
-simulations. The vendor-model runs need the project's files, which the run
-record doesn't keep, and take minutes each. Reopen when step 4 shows a miss
-that a simulation would have caught.
+Reopened on 2026-12-26: the user wants the simulations in the agent's review,
+each with a report that shows its grounds stage by stage, so that a person can
+judge the result. No miss in step 4 called for a simulation.
+
+- `scripts/agent/review.sh simulate <run id> <project folder> [--pcb]` runs the
+  simulations the web page runs: the RC simulations (`spice/rc.py`) and the
+  vendor-model simulations (`spice/regulators/`). The user's project files are
+  sent again, as `context` sends them, because the run record keeps no files.
+  `simulate` refuses files that aren't the ones `prepare` read.
+- `simulate` uses the datasheet facts the agent recorded with `facts`, and calls
+  no model.
+- `simulate` writes one report per simulation to
+  `data/agent/<run id>/simulations/`: `<sim id>.md` and its waveform
+  `<sim id>.svg`. It prints each report's path and verdict as the simulation
+  finishes, and appends each simulation to the run record.
+- Each report has the same headings, in this order:
+  1. **Question**: what the simulation checks, and why this circuit was picked.
+  2. **Circuit and values**: a table of each value and its source: a part in the
+     schematic, a datasheet page, or an assumption.
+  3. **Conditions**: the analysis, the corner, the model used and the deck.
+  4. **Waveform**: the `.svg`, with the limits drawn in.
+  5. **Verdict**: the measured value beside its limit, and passed or flagged.
+  6. **What this doesn't show**: the assumptions and simplifications the verdict
+     rests on.
+- A simulation that was skipped, timed out or failed gets a report too, with the
+  reason in place of the waveform and the verdict.
+- `Simulation` names an RC's parts, but holds a vendor-model run's datasheet
+  values only inside `text`. The build finds how to carry each value's source to
+  the report. A value whose source isn't known says so in the table; the report
+  never guesses a source.
+- The skill `review-board` runs `simulate` after the last `check`. Its report
+  links each issue to the simulations of the same parts or nets, and lists the
+  flagged simulations that no issue covers.
+
+Decided (2026-12-26):
+
+- The simulations stand beside the review and are not evidence for a claim. No
+  claim cites a simulation, and `schema.json` and the evidence labels stay as
+  they are, so the scores stay comparable with `evals/README.md`.
+- The reports are Markdown with an SVG waveform, not HTML.
+
+Decided (2026-12-26), defaults:
+
+- The vendor-model simulations run `startup` only, as on the web page.
+  `--analyses startup,load_step,dropout` picks others.
+- `simulate` doesn't wait for the user's approval between stages or simulations.
+- The code writes the reports, in English, and the coding agent never edits them.
+  The skill's own report explains them in the user's language.
+- The skill tells the user beforehand that `simulate` looks up SPICE models
+  online, as the web page does, and can take minutes.
+
+**Checks:**
+
+- `backend/tests/scripts/test_review.py`: `simulate` with a stand-in for ngspice
+  writes the reports of a passed, a flagged and a skipped simulation, with every
+  heading and each value's source; other project files are refused. The tests
+  fail before the step and pass after it.
+- `make lint` and `make test`.
+- One real KiCad project run with the real ngspice, from `prepare` to
+  `simulate`: the number of reports, their verdicts and the time go in this step.
+- `Manual:` the user reads one RC report and one vendor-model report, and says
+  whether the grounds convince them.
 
 ## 7. The agent debugs from bench symptoms: later
 

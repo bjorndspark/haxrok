@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-25 | 2026-12-26 | done | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
+| 2026-12-25 | 2026-12-26 | in progress | — | `015-review-from-an-agent.md` (its `Proposed:` items are the steps here), `012-benchmark-scorecard.md` (`judged.md` and the baseline), `011-revision-diffs-and-waivers.md` (the review file `check` compares with) |
 
 Plan 015 lets a coding agent write a pre-fab review, and left seven proposals
 undone. The reviews that ran show why they matter. `check` downgraded true
@@ -19,7 +19,7 @@ rest on one run per case, and 42 of the 204 issues have no judgement.
 | 4 | A test holds `review.sh` and `files.ts` to the same files | done |
 | 5 | Claude Code reviews each case three times | done |
 | 6 | The coding agents' issues have judgements | done |
-| 7 | `prepare` can write `data/datasheets/` on a Linux host | later |
+| 7 | `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host | proposed |
 
 ## 1. `check` no longer takes a voltage or a part's value for a net or a pin: done
 
@@ -300,8 +300,37 @@ RESET together were counted wrong; two entries about Q1's gate were real in
 copper around J1 missed two issues of the 2026-11-18 sweep. No review saw those
 fixes.
 
-## 7. `prepare` can write `data/datasheets/` on a Linux host: later
+## 7. `review.sh` can write `data/datasheets/` and `data/models/` on a Linux host: proposed
 
 On a Linux host the backend server runs as root and `prepare` as the user, so
 `prepare` can't write a folder the server created. `prepare` says so and exits
-2. Reopen when someone runs the app on Linux.
+2. `review.sh simulate` (plan 015 step 6) will save SPICE models in
+`data/models/`, which the server creates the same way.
+
+- Reproduce the failure first, in a throwaway `ubuntu:24.04` container. Docker
+  runs inside the container, and the repo is copied in, not mounted from macOS,
+  because a folder shared from macOS hides the owner of a file.
+- In the container a user who isn't root starts the app, the server creates both
+  folders, and the user runs `review.sh prepare`.
+- Then fix the ownership for both folders, and for folders an earlier version of
+  the app already created as root.
+- The build picks the fix and writes the reason here. The fix must keep the app
+  working on macOS, and must not make the folders writable by every user.
+
+Decided (2026-12-26):
+
+- The step no longer waits for someone who runs the app on Linux. An
+  `ubuntu:24.04` container stands in for the Linux host.
+- The container runs with `--privileged`, which Docker inside a container needs.
+  It is a throwaway: the step removes only the container and the volumes it
+  created itself.
+- This step comes before plan 015 step 6, which writes to `data/models/`.
+
+**Checks:**
+
+- In the `ubuntu:24.04` container, `review.sh prepare` as a user who isn't root
+  exits 2 before the fix, and exits 0 after it with the datasheet saved in
+  `data/datasheets/`. The same user can write `data/models/` after the fix.
+- `make lint` and `make test` on macOS.
+- Not covered: the Docker on this machine is arm64, so an x86-64 Linux host stays
+  untried.

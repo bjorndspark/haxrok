@@ -223,4 +223,5 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-None.
+1. `016-agent-review-follow-ups.md` step 7.
+2. `015-review-from-an-agent.md` step 6.
