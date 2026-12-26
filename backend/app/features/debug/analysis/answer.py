@@ -22,7 +22,7 @@ from app.core.clock import get_clock
 from app.features.debug.analysis import diagram, keys, record, review_file
 from app.features.debug.datasheets import facts
 from app.features.debug.datasheets.facts import DatasheetReading, PdfReader
-from app.features.debug.kicad.design import Design
+from app.features.debug.kicad.design import Design, Part
 from app.features.debug.schemas import (
     Analysis,
     CheckedAnalysis,
@@ -173,8 +173,24 @@ def reading(lines: Sequence[dict[str, Any]]) -> DatasheetReading:
             "the coding agent gave no facts for it" if read is None else _kept(sheet, read)
         )
         got |= dict.fromkeys(sheet["refs"], result)
+    return facts.assemble(_statuses(lines), got)
+
+
+@dataclass(frozen=True)
+class RecordedDatasheets:
+    """The run's datasheets as ``service.prepare_review`` found them, for a
+    later command that prepares the same project: nothing is looked up."""
+
+    lines: Sequence[dict[str, Any]]
+
+    async def find(self, parts: Sequence[Part]) -> list[DatasheetStatus]:
+        found = {s.ref: s for s in _statuses(self.lines)}
+        return [found[p.ref] for p in parts if p.ref in found]
+
+
+def _statuses(lines: Sequence[dict[str, Any]]) -> list[DatasheetStatus]:
     summary = record.last(lines, "event", lambda d: d.get("event") == "design_summary")["data"]
-    return facts.assemble([DatasheetStatus.model_validate(d) for d in summary["datasheets"]], got)
+    return [DatasheetStatus.model_validate(d) for d in summary["datasheets"]]
 
 
 def _datasheets(lines: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -22,6 +22,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
 
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.features.debug.circuit.calculations.i2c import I2cLine, i2c_line
 from app.features.debug.circuit.calculations.rc import RcLine, rc_line
@@ -29,10 +30,14 @@ from app.features.debug.circuit.values import format_farads, format_ohms
 from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import (
     Calculation,
+    SimCheck,
     SimCircuit,
+    SimGrounds,
     SimLevel,
     SimRamp,
+    SimSource,
     Simulation,
+    SimValue,
     SimVerdict,
     TimeUnit,
 )
@@ -148,6 +153,7 @@ class Job:
     deck: str
     line: I2cLine | RcLine
     ramp: SimRamp | None = None
+    why: str = ""  # the calculation's text, for the report
 
 
 def with_ramp(job: Job, ramp: SimRamp) -> Job:
@@ -258,7 +264,7 @@ def _ramped(
     at (1 − accuracy) × ``t_ramp`` exactly."""
     released = _crossing(rows, RESET_RELEASE * line.v_rail)
     band_lo = (1 - ramp.accuracy) * line.v_rail
-    in_band = (1 - ramp.accuracy) * t_ramp
+    in_band = _in_band(ramp, t_ramp)
     early = released is not None and released < in_band
     verdict: SimVerdict = "flagged" if early else "passed"
     thin = _thin(rows)
@@ -361,6 +367,178 @@ def _change(ref: str, old: str, new: str) -> str:
     return f"{ref} {old} → {new}" if old != new else f"{ref} {new} (unchanged)"
 
 
+def failed(job: Job) -> Simulation:
+    """The Simulation for a run ngspice gave no waveform for. The web page
+    shows no such run; a coding agent's review reports it."""
+    return Simulation(
+        id=job.id,
+        calc_id=job.calc_id,
+        verdict="failed",
+        title=job.title[:200],
+        deck=job.deck,
+        t=[],
+        t_unit="ms",
+        v=[],
+        levels=[],
+        text=f"ngspice gave no waveform: the run failed, or was stopped after "
+        f"{settings.NGSPICE_TIMEOUT_S:g} s. "
+        "The command's log says which.",
+        circuit=circuit_of(job.line, job.ramp),
+        grounds=grounds(job, []),
+    )
+
+
+def grounds(job: Job, checks: list[SimCheck]) -> SimGrounds:
+    """What ``job`` stands on, for its report."""
+    line = job.line
+    unmodelled = [
+        "The resistor and the capacitor are ideal and at their nominal value: no tolerance, "
+        "and no loss of capacitance from DC bias.",
+        "The IC's pin draws no current, and its internal pull-up or pull-down isn't simulated.",
+    ]
+    if isinstance(line, I2cLine):
+        plotted = f"the net {line.net}"
+        values = [
+            _value(
+                "Pull-up resistor",
+                format_ohms(line.r_ohm),
+                "schematic",
+                line.r_ref or "the pull-ups in parallel",
+            ),
+            _value(
+                "Pull-up's rail",
+                f"{line.v_pull:g} V",
+                "schematic",
+                "the name of the net the pull-up goes to",
+            ),
+            _value(
+                "Lowest supply of an IC on the line",
+                f"{line.v_supply:g} V",
+                "schematic",
+                "the name of the net on the IC's supply pin",
+            ),
+            _value(
+                "Bus capacitance",
+                format_farads(line.c_farad),
+                "assumption",
+                "10 pF per device pin + 10 pF of trace",
+            ),
+            _value(
+                "Highest voltage on the line",
+                f"{line.v_supply + 0.3:g} V",
+                "assumption",
+                "the supply + 0.3 V, usual for ICs; not read from a datasheet",
+            ),
+        ]
+        unmodelled.append("The driver lets go of the line at once, and nothing clamps the line.")
+    else:
+        plotted = f"the net {line.net}"
+        values = [
+            _value("Resistor", format_ohms(line.r_ohm), "schematic", line.r_ref or line.net),
+            _value("Capacitor", format_farads(line.c_farad), "schematic", line.c_ref or line.net),
+            _value(
+                "Rail",
+                f"{line.v_rail:g} V",
+                "schematic",
+                f"the name of the net {line.rail}" if line.rail else "the net's name",
+            ),
+            *_ramp_values(job.ramp),
+        ]
+        if _ramp_s(job.ramp) is not None:
+            values.append(
+                _value(
+                    "Release level",
+                    f"{RESET_RELEASE:g} × {line.v_rail:g} V",
+                    "assumption",
+                    "usual for CMOS inputs; not read from the IC's datasheet",
+                )
+            )
+            unmodelled.append("The rail rises in a straight line; the regulator isn't simulated.")
+        else:
+            unmodelled.append("The rail is there at once: its own rise isn't simulated.")
+    return SimGrounds(
+        why=job.why,
+        corner="nominal: every value as the table gives it",
+        model="ideal parts, no vendor model",
+        plotted=plotted,
+        deck=job.deck,
+        values=values,
+        checks=checks,
+        unmodelled=unmodelled,
+    )
+
+
+def _value(name: str, value: str, source: SimSource, where: str) -> SimValue:
+    return SimValue(name=name, value=value, source=source, where=where)
+
+
+def _ramp_values(ramp: SimRamp | None) -> list[SimValue]:
+    """How the rail comes up, and its band."""
+    if ramp is None:
+        return [
+            _value(
+                "Rail's rise", "at once, at 0 s", "assumption", "no regulator found that makes it"
+            )
+        ]
+    sheet = f"{ramp.regulator}'s datasheet"
+    if ramp.t_s is None:
+        return [
+            _value(
+                "Rail's rise",
+                "at once, at 0 s",
+                "assumption",
+                f"no usable start-up time among {ramp.regulator}'s datasheet facts",
+            )
+        ]
+    on = ", ".join(str(p) for p in ramp.t_pages)
+    return [
+        _value("Rail's rise", _seconds(ramp.t_s), "datasheet", f"{sheet}, p. {on}: start-up time"),
+        _value(
+            "Rail's band",
+            f"±{ramp.accuracy * 100:g} %",
+            "datasheet" if ramp.accuracy_cited else "assumption",
+            f"{sheet}, p. {ramp.accuracy_page}: output accuracy"
+            if ramp.accuracy_cited
+            else f"no accuracy among {ramp.regulator}'s datasheet facts",
+        ),
+    ]
+
+
+def _checks(job: Job, rows: list[tuple[float, float]]) -> list[SimCheck]:
+    """What was measured on the waveform, beside the limit it has, if any."""
+    line, ramp = job.line, job.ramp
+    metric = _metric(line, rows, ramp)
+    measured = _seconds(metric) if metric is not None else "not in the run"
+    if isinstance(line, I2cLine):
+        limit = line.v_supply + 0.3
+        top = max(v for _, v in rows)
+        return [
+            SimCheck(name="Rise time, 30 % to 70 %", measured=measured, limit="", within=None),
+            SimCheck(
+                name="The line's highest voltage",
+                measured=f"{top:.3g} V",
+                limit=f"at most {limit:g} V",
+                within=top <= limit,
+            ),
+        ]
+    if ramp is None or (t_ramp := _ramp_s(ramp)) is None:
+        return [SimCheck(name="Time to 63 %", measured=measured, limit="", within=None)]
+    in_band = _in_band(ramp, t_ramp)
+    return [
+        SimCheck(
+            name="The pin releases",
+            measured=measured,
+            limit=f"after the rail is in band, {_seconds(in_band)}",
+            within=None if metric is None else metric >= in_band,
+        )
+    ]
+
+
+def _in_band(ramp: SimRamp, t_ramp: float) -> float:
+    """When a rail that rises linearly over ``t_ramp`` reaches its band."""
+    return (1 - ramp.accuracy) * t_ramp
+
+
 async def rerun(
     sim: Simulation, r_ohm: float, c_farad: float, runner: SpiceRunner
 ) -> Simulation | None:
@@ -418,7 +596,7 @@ def plan(calcs: list[Calculation], design: Design) -> list[Job]:
             title, deck = f"{line.net} rising through its RC delay", rc_netlist(line)
         else:
             continue
-        jobs.append(Job(f"sim{len(jobs) + 1}", c.id, title, deck, line))
+        jobs.append(Job(f"sim{len(jobs) + 1}", c.id, title, deck, line, why=c.text))
     return jobs
 
 
@@ -427,9 +605,12 @@ async def _one(runner: SpiceRunner, job: Job, gate: asyncio.Semaphore) -> Simula
         rows = await _run(runner, job.deck, job.line.net)
     if not rows:
         return None
-    if isinstance(job.line, I2cLine):
-        return simulation(job, job.line, rows)
-    return rc_simulation(job, job.line, rows, job.ramp)
+    sim = (
+        simulation(job, job.line, rows)
+        if isinstance(job.line, I2cLine)
+        else rc_simulation(job, job.line, rows, job.ramp)
+    )
+    return sim.model_copy(update={"grounds": grounds(job, _checks(job, rows))})
 
 
 async def simulate(jobs: list[Job], runner: SpiceRunner) -> AsyncIterator[Simulation]:
@@ -445,3 +626,14 @@ async def simulate(jobs: list[Job], runner: SpiceRunner) -> AsyncIterator[Simula
     finally:
         for t in tasks:
             t.cancel()
+
+
+async def simulate_or_fail(jobs: list[Job], runner: SpiceRunner) -> AsyncIterator[Simulation]:
+    """``simulate``, then a ``failed`` simulation for each job it skipped."""
+    done: set[str] = set()
+    async for sim in simulate(jobs, runner):
+        done.add(sim.id)
+        yield sim
+    for job in jobs:
+        if job.id not in done:
+            yield failed(job)

@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-26 | in progress | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-26 | done | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -41,7 +41,7 @@ Four constraints shape the plan:
 | 3 | The agent reads the datasheets | done |
 | 4 | An agent's reviews are scored against the baseline | done |
 | 5 | The skill works in Codex and opencode | done |
-| 6 | The agent runs the simulations, with a report for each one | proposed |
+| 6 | The agent runs the simulations, with a report for each one | done |
 | 7 | The agent debugs from bench symptoms | later |
 | 8 | A plugin and an MCP server | later |
 
@@ -409,7 +409,7 @@ logs leave out some commands. For the free usage limit, `eval.sh` and
 fourth, no opencode scores in `evals/README.md`, was fixed when the sweep
 finished. No review saw those fixes.
 
-## 6. The agent runs the simulations, with a report for each one: proposed
+## 6. The agent runs the simulations, with a report for each one: done
 
 Reopened on 2026-12-26: the user wants the simulations in the agent's review,
 each with a report that shows its grounds stage by stage, so that a person can
@@ -462,17 +462,58 @@ Decided (2026-12-26), defaults:
 - The skill tells the user beforehand that `simulate` looks up SPICE models
   online, as the web page does, and can take minutes.
 
-**Checks:**
+Decided (2026-12-26), defaults taken in the build:
 
-- `backend/tests/scripts/test_review.py`: `simulate` with a stand-in for ngspice
-  writes the reports of a passed, a flagged and a skipped simulation, with every
-  heading and each value's source; other project files are refused. The tests
-  fail before the step and pass after it.
-- `make lint` and `make test`.
-- One real KiCad project run with the real ngspice, from `prepare` to
-  `simulate`: the number of reports, their verdicts and the time go in this step.
-- `Manual:` the user reads one RC report and one vendor-model report, and says
-  whether the grounds convince them.
+- Each simulation carries `grounds` (`SimGrounds`): why the circuit was picked,
+  each value with its source, each measured value beside its limit, and what the
+  simulation leaves out. `grounds` is never sent to the browser or recorded, so
+  the web page's events and the run records keep their shape.
+- A source is one of `schematic`, `datasheet`, `calculated`, `assumption` and
+  `unknown`. `calculated` is for a value worked out from others, such as a rail's
+  load, whose parts are listed below it.
+- A second `simulate` of a run replaces the reports of the first.
+- An RC simulation that ngspice gave no waveform for is reported as `failed`. The
+  web page still leaves it out.
+- An I²C line's simulation has no verdict on the web page and gets none in its
+  report. The report says when a value is outside its limit, and the skill lists
+  that simulation with the flagged ones.
+- `RecordedDatasheets` gives `simulate` the datasheets `prepare` found, so
+  `simulate` looks up only the SPICE models.
+- The functions `simulate` shares with the web page moved out first, in their own
+  commit, with no change in behaviour.
+- The reviewer ran through the `/code-review` skill, as in step 2.
+
+Proposed: `load_step` flags an output that is still settling from its start-up
+overshoot. On ORBIT the output was at 3.381 V before the step, above its band
+(3.267 V to 3.333 V), with only 10 % of a 22.8 mA load to bring it down.
+
+**Checks:** `backend/tests/scripts/test_review.py` (31 tests, 4 of them for
+`simulate`) failed against the code before the step, which had no report
+module, and passes after. By hand, with the real ngspice: ORBIT
+(`orbit-boot0-high`) from `prepare` to `simulate` gave 4 vendor-model reports
+of U15 (nominal, bench, min and max), all passed, in 2 min 45 s. The facts for
+that run were read by hand from the datasheets of U15 and U16 only. With
+`load_step` added, a fifth report was flagged (the `Proposed:` line above).
+The Rust board (`rust-board-i2c-vbus`), with no facts recorded, gave 3 RC
+reports in 2 s; the two I²C reports show the line above VDD + 0.3 V. All lint
+and test targets passed (663 backend, 70 frontend). `Manual:` not run: the
+user reads one RC report and one vendor-model report, and says whether the
+grounds convince them. Not run: the skill `review-board` in a new session with
+its new step. Copies: `grep` for `changed_files(`, `by_rail(` and
+`simulate_regulators(` found one shared function each in `service.py`, and
+`evals/app_prompts.py:227`, whose input is an eval case. `couldn't read or
+write a file` found `review.py:136` and `:389`, which name different folders.
+Names: `grep` for `def report` found `replay.py:24` and `review.py:331`, the
+reports of other things in other modules; `class Recorded` found
+`record.py:245`, which `RecordedDatasheets` follows. Bugs found: The rest: the
+first ORBIT run exited 2 after its last report, because `review.sh` was edited
+while bash was reading it; a second run exited 0. Round 1 (`claude`, Opus,
+`/code-review medium` on this step's diff) had four findings, all fixed: a run
+with a fix that fell back to the ideal switch was shown as the run as built,
+on the web page too; a report said the load left out an IC when the rated
+current was used; a dropout simulation without a dropout voltage vanished, and
+is now `skipped` with the reason, on the web page too; a failed I²C
+simulation's report asked the wrong question. No review saw those fixes.
 
 ## 7. The agent debugs from bench symptoms: later
 

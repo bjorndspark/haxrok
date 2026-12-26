@@ -55,6 +55,17 @@ def _touches(fix: WiringFix, job: Job) -> bool:
     return fix.leaves in job.nets or any(p.split(".", 1)[0] == job.ref for p in fix.pins)
 
 
+def _fixed(job: Job, title: str, of: str, finding: str) -> Job:
+    """``job``, planned on the board with ``finding``'s fix, paired with the
+    as-built run ``of``; so is the twin that may run in its place."""
+    said = job.grounds
+    if said is not None:
+        why = f"{said.why} The board here has {finding}'s fix; {of} is the run as built."
+        said = said.model_copy(update={"why": why})
+    ideal = _fixed(job.ideal, title, of, finding) if job.ideal is not None else None
+    return replace(job, title=title, fix_of=of, finding=finding, grounds=said, ideal=ideal)
+
+
 def _queued(jobs: list[tuple[str, Job]]) -> list[tuple[str, Job]]:
     """The runs in the order they go to ngspice: by corner (nominal, bench,
     min, max), each as-built run right before its fixes. Stable, so a
@@ -150,6 +161,10 @@ async def simulate(
             logger.info("spice circuits: %s skipped: %s", s.ref, got.reason)
             yield skipped(f"vm{n}", got)
             continue
+        if "dropout" in analyses and not any(job.analysis == "dropout" for job in got):
+            n += 1
+            why = "its datasheet facts give no dropout voltage"
+            yield skipped(f"vm{n}", Skip(s.ref, f"{s.ref} ({s.value[:60]}) dropout", why))
         built: list[tuple[str, Job]] = []
         for job in got:
             n += 1
@@ -172,7 +187,7 @@ async def simulate(
                     continue  # this corner's as-built run doesn't touch it
                 n += 1
                 title = f"{job.title}, with {f.finding}'s fix"
-                jobs.append((f"vm{n}", replace(job, title=title, fix_of=of, finding=f.finding)))
+                jobs.append((f"vm{n}", _fixed(job, title, of, f.finding)))
     jobs = _queued(jobs)
     budget = settings.SPICE_BUDGET_S if budget_s is None else budget_s
     gate = asyncio.Semaphore(_PARALLEL)

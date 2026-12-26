@@ -14,7 +14,14 @@ import re
 
 from app.core.config import settings
 from app.features.debug.circuit.values import format_seconds
-from app.features.debug.schemas import SimAnalysis, SimLevel, SimPeak, Simulation, SimVerdict
+from app.features.debug.schemas import (
+    SimAnalysis,
+    SimCheck,
+    SimLevel,
+    SimPeak,
+    Simulation,
+    SimVerdict,
+)
 from app.features.debug.spice.convert import ngspice_error
 from app.features.debug.spice.rc import RESET_RELEASE, time_unit
 from app.features.debug.spice.regulators.types import Job, Limits, Skip, _v
@@ -109,17 +116,25 @@ def _through(peak: float, label: str) -> str:
     return f"{'into' if peak >= 0 else 'out of'} {label}"
 
 
-def _currents(lim: Limits, peaks: Peaks) -> tuple[list[str], str]:
-    """(what's wrong, what's said) about the ammeters' peaks: a burst into
-    or out of a switch-node pin above the switch current limit is flagged."""
+def _currents(lim: Limits, peaks: Peaks) -> tuple[list[str], str, list[SimCheck]]:
+    """(what's wrong, what's said, each pin's check) about the ammeters'
+    peaks: a burst into or out of a switch-node pin above the switch current
+    limit is flagged."""
     wrong = []
     said = []
+    checks = []
+    limit = f"at most {_a(lim.switch_limit)} ({lim.switch_label})"
     for sw in lim.switches:
         if sw.name not in peaks:
+            checks.append(_check(f"Peak current at {sw.label}", "not measured", limit, None))
             continue
         peak, at = peaks[sw.name]
         said.append(f"{_through(peak, sw.label)} {_a(abs(peak))} at {_t(at)}")
-        if abs(peak) > lim.switch_limit:
+        over = abs(peak) > lim.switch_limit
+        checks.append(
+            _check(f"Peak current {_through(peak, sw.label)}", _a(abs(peak)), limit, not over)
+        )
+        if over:
             wrong.append(
                 f"draws {_a(abs(peak))} {_through(peak, sw.label)} at {_t(at)}, above "
                 f"{_a(lim.switch_limit)} ({lim.switch_label})"
@@ -127,7 +142,11 @@ def _currents(lim: Limits, peaks: Peaks) -> tuple[list[str], str]:
     if "in" in peaks:
         said.append(f"from the input {_a(peaks['in'][0])} at {_t(peaks['in'][1])}")
     text = f" Peak currents: {'; '.join(said)}." if said else ""
-    return wrong, text
+    return wrong, text, checks
+
+
+def _check(name: str, measured: str, limit: str, within: bool | None) -> SimCheck:
+    return SimCheck(name=name, measured=measured, limit=limit, within=within)
 
 
 def _pg(lim: Limits, rows: Rows) -> str:
@@ -142,26 +161,52 @@ def _pg(lim: Limits, rows: Rows) -> str:
 
 def verdict(
     analysis: SimAnalysis, lim: Limits, rows: Rows, peaks: Peaks | None = None
-) -> tuple[SimVerdict, str]:
+) -> tuple[SimVerdict, str, list[SimCheck]]:
     """Whether the waveform (t, then a column per ``lim.probes``: v(out),
     v(vin)[, v(rst)][, v(PG)]) and the ammeters' ``peaks`` stay within
-    ``lim``, and a few sentences saying so with the numbers."""
+    ``lim``, a few sentences saying so with the numbers, and each measured
+    value beside its limit: flagged when one is outside."""
     end = rows[-1][0]
     band = f"{_v(lim.lo)}–{_v(lim.hi)} ({lim.accuracy})"
     wrong: list[str] = []
+    checks: list[SimCheck] = []
     if analysis == "startup":
         final = _final(rows, 0.9 * end)
         peak = max(r[1] for r in rows)
         t_band = _crossing(rows, 1, lim.lo)
         if t_band is None:
             wrong.append(f"never reaches {_v(lim.lo)} in {_t(end)}")
+        checks += [
+            _check(
+                f"The output reaches {_v(lim.lo)}",
+                f"at {_t(t_band)}" if t_band is not None else "never",
+                f"within the run, {_t(end)}",
+                t_band is not None,
+            ),
+            _check("The output settles at", _v(final), band, lim.lo <= final <= lim.hi),
+            _check(
+                "The output's peak",
+                _v(peak),
+                f"at most {_v(lim.over)} ({lim.over_label})",
+                peak <= lim.over,
+            ),
+        ]
         if not lim.lo <= final <= lim.hi:
             wrong.append(f"settles at {_v(final)}, outside {band}")
         if peak > lim.over:
             wrong.append(f"peaks at {_v(peak)}, above {_v(lim.over)} ({lim.over_label})")
         if lim.reset and "rst" in lim.probes:
             t_rst = _crossing(rows, lim.probes.index("rst") + 1, RESET_RELEASE * lim.vout)
-            if t_rst is not None and (t_band is None or t_rst < t_band):
+            early = t_rst is not None and (t_band is None or t_rst < t_band)
+            checks.append(
+                _check(
+                    f"{lim.reset} releases",
+                    f"at {_t(t_rst)}" if t_rst is not None else "not in the run",
+                    f"after the output reaches {_v(lim.lo)}",
+                    None if t_rst is None else not early,
+                )
+            )
+            if t_rst is not None and early:
                 when = f"before the rail reaches {_v(lim.lo)}" + (
                     f" at {_t(t_band)}" if t_band is not None else ""
                 )
@@ -178,6 +223,22 @@ def verdict(
         vmin = min((r[1] for r in after), default=rows[-1][1])
         final = _final(rows, end - 0.1 * (end - t1))
         out_of_band = [r[0] for r in after if not lim.lo <= r[1] <= lim.hi]
+        settled = before is not None and lim.lo <= before <= lim.hi
+        checks += [
+            _check(
+                "The output before the step",
+                _v(before) if before is not None else "no samples",
+                band,
+                settled,
+            ),
+            _check(
+                "The output's lowest after the step",
+                _v(vmin),
+                f"at least {_v(lim.droop)} ({lim.droop_label})",
+                vmin >= lim.droop,
+            ),
+            _check("The output at the end", _v(final), band, lim.lo <= final <= lim.hi),
+        ]
         if before is None or not lim.lo <= before <= lim.hi:
             got = "no samples" if before is None else _v(before)
             wrong.append(f"isn't in band before the step ({got})")
@@ -204,12 +265,21 @@ def verdict(
             if lim.dropout is not None
             else ""
         )
+        held = drop is None or lim.vin - drop[2] >= _DROPOUT_HEADROOM * lim.vin
+        checks.append(
+            _check(
+                "The input where the output leaves its band",
+                _v(drop[2]) if drop is not None else "not in the sweep",
+                f"at least {_DROPOUT_HEADROOM * 100:g} % below the nominal {_v(lim.vin)}",
+                held,
+            )
+        )
         if drop is None:
             end_vin = lim.vin_end if lim.vin_end is not None else rows[-1][2]
             said = f"Stays in band ({band}) down to {_v(end_vin)} in.{datasheet}"
         else:
             headroom = lim.vin - drop[2]
-            if headroom < _DROPOUT_HEADROOM * lim.vin:
+            if not held:
                 wrong.append(
                     f"leaves its band at {_v(drop[2])} in, only {_v(headroom)} below the "
                     f"nominal {_v(lim.vin)}"
@@ -218,14 +288,15 @@ def verdict(
                 f"Leaves its band ({band}) at {_v(drop[2])} in, {_v(headroom)} below the "
                 f"nominal {_v(lim.vin)}.{datasheet}"
             )
-    burst, currents = _currents(lim, peaks or {})
+    burst, currents, pins = _currents(lim, peaks or {})
+    checks += pins
     said += currents + (f" {lim.setup}" if lim.setup else "")
     if wrong or burst:
         parts = ([f"{lim.ref}'s output {'; '.join(wrong)}"] if wrong else []) + [
             f"{lim.ref} {b}" for b in burst
         ]
-        return "flagged", f"{'. '.join(parts)}. {said}"
-    return "passed", said
+        return "flagged", f"{'. '.join(parts)}. {said}", checks
+    return "passed", said, checks
 
 
 def _envelope(rows: Rows, points: int = _POINTS) -> Rows:
@@ -271,6 +342,7 @@ def result(sim_id: str, job: Job, run: Run) -> Simulation:
     got: SimVerdict
     rows: Rows = []
     peaks: list[SimPeak] = []
+    checks: list[SimCheck] = []
     if run.code is None:
         minutes = settings.NGSPICE_MODEL_TIMEOUT_S / 60
         got, text = "timed_out", f"ngspice was stopped after {minutes:g} min, before it finished."
@@ -284,7 +356,7 @@ def result(sim_id: str, job: Job, run: Run) -> Simulation:
         parsed = parse_peaks(run.log)
         peaks = _peaks(job.limits, parsed)
         if rows:
-            got, text = verdict(job.analysis, job.limits, rows, parsed)
+            got, text, checks = verdict(job.analysis, job.limits, rows, parsed)
         else:
             error = error or ngspice_error(run.log) or f"ngspice exited with {run.code}"
             got, text = "failed", f"The run failed: {error}"
@@ -304,6 +376,7 @@ def result(sim_id: str, job: Job, run: Run) -> Simulation:
         peaks=peaks,
         fix_of=job.fix_of,
         finding=job.finding,
+        grounds=job.grounds and job.grounds.model_copy(update={"checks": checks}),
     )
 
 
@@ -346,6 +419,7 @@ def over_budget(sim_id: str, job: Job, budget_s: float) -> Simulation:
         ),
         fix_of=job.fix_of,
         finding=job.finding,
+        grounds=job.grounds,
     )
 
 

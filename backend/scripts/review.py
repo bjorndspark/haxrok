@@ -23,9 +23,16 @@ command here calls a model.
   claim's label and why a claim was downgraded. When the project has a review
   file, it also prints which issues are new, likely the same, fixed and
   accepted since the last review.
+- ``simulate <run id>`` reads the project's files again as a tar on stdin,
+  refuses them when they aren't the ones ``prepare`` read, and runs the
+  simulations the web page runs, with the recorded facts. It looks up each
+  IC's SPICE model online. It writes a report per simulation to
+  ``simulations/``, ``<sim id>.md`` and the waveform ``<sim id>.svg``, in place
+  of an earlier ``simulate``'s, prints each one's verdict and path as it
+  finishes, and appends it to the run's record.
 
 Exits 2 when the project can't be read or isn't the prepared one, the run
-wasn't prepared here, the ref has no datasheet to read, the answer or the
+wasn't prepared here, ngspice isn't installed, the ref has no datasheet to read, the answer or the
 facts don't fit the schema or the record can't be written, else 0, whatever
 was dropped or downgraded.
 """
@@ -35,6 +42,7 @@ import asyncio
 import json
 import sys
 import tarfile
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import IO
@@ -57,6 +65,7 @@ from app.features.debug.datasheets.datasheet import (  # noqa: E402
 from app.features.debug.datasheets.prompt import DATASHEET_FACTS  # noqa: E402
 from app.features.debug.kicad.cli import KicadCli  # noqa: E402
 from app.features.debug.kicad.project import check_upload_size  # noqa: E402
+from app.features.debug.router import parse_analyses  # noqa: E402
 from app.features.debug.schemas import (  # noqa: E402
     Analysis,
     CheckedAnalysis,
@@ -64,9 +73,16 @@ from app.features.debug.schemas import (  # noqa: E402
     DatasheetFacts,
     IssueMark,
     ReviewDiff,
+    SimAnalysis,
+    Simulation,
     WaiverHit,
 )
+from app.features.debug.spice.cache import CachedRunner  # noqa: E402
+from app.features.debug.spice.models import SpiceModels, SpiceModelStore  # noqa: E402
+from app.features.debug.spice.ngspice import Ngspice  # noqa: E402
 from app.features.debug.spice.rc import one_line  # noqa: E402
+from app.features.debug.spice.report import report as simulation_report  # noqa: E402
+from app.features.debug.spice.waveform import waveform  # noqa: E402
 
 INSTRUCTIONS = f"""\
 # 1. Review the schematic
@@ -362,6 +378,82 @@ def check(run_id: str, stdin: IO[bytes]) -> int:
     return 0
 
 
+def simulate(run_id: str, analyses: str, stdin: IO[bytes]) -> int:
+    """Run a prepared run's simulations, and write a report for each."""
+    recorder = _prepared(run_id)
+    if recorder is None:
+        return 2
+    try:
+        return asyncio.run(_simulate(recorder, parse_analyses(analyses), read_project(stdin)))
+    except OSError as e:
+        print(f"couldn't read or write a file: {e}", file=sys.stderr)
+        print(f"{settings.SPICE_MODEL_DIR} must be writable by your user", file=sys.stderr)
+        return 2
+    except tarfile.TarError as e:
+        print(f"no project on stdin: {e}", file=sys.stderr)
+        return 2
+    except AppError as e:
+        print(e.detail, file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"can't simulate {run_id}: {e}", file=sys.stderr)
+        return 2
+
+
+async def _simulate(
+    recorder: record.FileRecorder,
+    analyses: Sequence[SimAnalysis],
+    files: list[tuple[str, bytes]],
+) -> int:
+    ngspice = Ngspice()
+    if await ngspice.version() is None:
+        print("ngspice isn't installed in the backend container", file=sys.stderr)
+        return 2
+    got = await service.simulate_review(
+        files,
+        KicadCli(),
+        record.load(recorder.path),
+        recorder,
+        SpiceModels(HttpFetcher(), SpiceModelStore(Path(settings.SPICE_MODEL_DIR))),
+        ngspice,
+        CachedRunner(Ngspice(timeout_s=settings.NGSPICE_MODEL_TIMEOUT_S)),
+        analyses,
+    )
+    folder = Path(settings.DEBUG_AGENT_DIR) / recorder.run_id / "simulations"
+    folder.mkdir(exist_ok=True)
+    for old in (*folder.glob("*.md"), *folder.glob("*.svg")):
+        old.unlink()
+    refs: set[str | None] = set()
+    verdicts: Counter[str] = Counter()
+    async for sim in got.runs:
+        if recorder.failed:
+            return _unwritten(recorder)
+        refs.add(sim.ref)
+        verdict = (sim.verdict or "no verdict").replace("_", " ")
+        verdicts[verdict] += 1
+        print(f"{sim.id} {verdict}: {one_line(sim.title)}")
+        # Flushed, as the next simulation can take minutes.
+        print(f"  {_write_report(folder, sim)}", flush=True)
+    counts = ", ".join(f"{n} {verdict}" for verdict, n in sorted(verdicts.items()))
+    total = verdicts.total()
+    print(f"{total} simulation{'' if total == 1 else 's'}" + (f": {counts}" if counts else ""))
+    for model in got.models if analyses else []:
+        if model.ref not in refs:
+            why = "its model isn't a regulator's" if model.loads else model.reason
+            print(f"no vendor-model simulation of {model.ref}: {one_line(why)}")
+    return 0
+
+
+def _write_report(folder: Path, sim: Simulation) -> Path:
+    """The path of ``sim``'s report, written with its waveform beside it."""
+    if sim.t and sim.grounds is not None:
+        svg = waveform(sim, sim.grounds.plotted)
+        (folder / f"{sim.id}.svg").write_text(svg, encoding="utf-8")
+    path = folder / f"{sim.id}.md"
+    path.write_text(simulation_report(sim), encoding="utf-8")
+    return path
+
+
 def main(argv: list[str], stdin: IO[bytes]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = ap.add_subparsers(dest="command", required=True)
@@ -371,7 +463,15 @@ def main(argv: list[str], stdin: IO[bytes]) -> int:
         "context", help="write the input again with the facts; the project is a tar on stdin"
     )
     checking = commands.add_parser("check", help="check an answer, read on stdin")
-    for command in (reading, rebuilding, checking):
+    simulating = commands.add_parser(
+        "simulate", help="run the simulations; the project is a tar on stdin"
+    )
+    simulating.add_argument(
+        "--analyses",
+        default="startup",
+        help="vendor-model simulations, comma-separated: startup, load_step, dropout",
+    )
+    for command in (reading, rebuilding, checking, simulating):
         command.add_argument("run", help="the run id prepare printed")
     reading.add_argument("ref", help="an IC the datasheet is for")
     args = ap.parse_args(argv)
@@ -381,6 +481,8 @@ def main(argv: list[str], stdin: IO[bytes]) -> int:
         return facts(args.run, args.ref, stdin)
     if args.command == "context":
         return context(args.run, stdin)
+    if args.command == "simulate":
+        return simulate(args.run, args.analyses, stdin)
     return check(args.run, stdin)
 
 

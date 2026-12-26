@@ -20,14 +20,14 @@ from tests.debug.spice.regulators.fakes import ORBIT_SETUP, _jobs, _ramp, _rows,
 def test_a_clean_startup_passes():
     (job,) = _jobs()
     rows = _rows(649.5e-6, _ramp, rst=lambda t: _ramp(t, 500e-6))
-    got, text = verdict("startup", job.limits, rows)
+    got, text, _ = verdict("startup", job.limits, rows)
     assert got == "passed"
     assert text.startswith("Reaches 3.267 V at ")
     assert "settles at 3.300 V" in text and "ceiling 3.600 V (U16 supply max)" in text
     assert text.endswith(" U15.8 (PG) stays low." + ORBIT_SETUP)
 
     rows = _rows(649.5e-6, _ramp, rst=lambda t: _ramp(t, 500e-6), pg=lambda t: _ramp(t, 400e-6))
-    _, text = verdict("startup", job.limits, rows)
+    _, text, _ = verdict("startup", job.limits, rows)
     assert "U15.8 (PG) rises at 200 µs." in text  # half its 3.3 V peak
 
 
@@ -35,7 +35,7 @@ def test_a_burst_into_a_switch_pin_above_the_limit_is_flagged():
     (job,) = _jobs()
     rows = _rows(649.5e-6, _ramp, rst=lambda t: _ramp(t, 500e-6))
     peaks = {"in": (1.2, 60e-6), "l1": (0.9, 300e-6), "l2": (12.5, 80e-6)}
-    got, text = verdict("startup", job.limits, rows, peaks)
+    got, text, _ = verdict("startup", job.limits, rows, peaks)
     assert got == "flagged"
     assert text.startswith(
         "U15 draws 12.50 A into U15.6 (L2) on /L2 at 80 µs, above 4.00 A "
@@ -46,12 +46,12 @@ def test_a_burst_into_a_switch_pin_above_the_limit_is_flagged():
         "into U15.6 (L2) on /L2 12.50 A at 80 µs; from the input 1.20 A at 60 µs." + ORBIT_SETUP
     )
 
-    got, text = verdict("startup", job.limits, rows, {**peaks, "l2": (1.8, 80e-6)})
+    got, text, _ = verdict("startup", job.limits, rows, {**peaks, "l2": (1.8, 80e-6)})
     assert got == "passed" and "into U15.6 (L2) on /L2 1.80 A at 80 µs" in text
 
     # A wrong output and a burst are both said.
     low = _rows(649.5e-6, lambda t: _ramp(t, top=3.1))
-    got, text = verdict("startup", job.limits, low, peaks)
+    got, text, _ = verdict("startup", job.limits, low, peaks)
     assert got == "flagged" and text.startswith("U15's output never reaches 3.267 V")
     assert ". U15 draws 12.50 A into U15.6 (L2)" in text
 
@@ -62,16 +62,16 @@ def test_startup_flags_overshoot_a_missed_band_and_an_early_reset():
     def overshoot(t: float) -> float:
         return 3.8 if 200e-6 <= t <= 220e-6 else _ramp(t)
 
-    got, text = verdict("startup", job.limits, _rows(649.5e-6, overshoot, rst=lambda t: 0.0))
+    got, text, _ = verdict("startup", job.limits, _rows(649.5e-6, overshoot, rst=lambda t: 0.0))
     assert got == "flagged"
     assert "peaks at 3.800 V, above 3.600 V (U16 supply max)" in text
 
-    got, text = verdict("startup", job.limits, _rows(649.5e-6, lambda t: _ramp(t, top=3.1)))
+    got, text, _ = verdict("startup", job.limits, _rows(649.5e-6, lambda t: _ramp(t, top=3.1)))
     assert got == "flagged" and "never reaches 3.267 V" in text
     assert "settles at 3.100 V, outside 3.267 V–3.333 V (±1 %)" in text
 
     early = _rows(649.5e-6, lambda t: _ramp(t, 400e-6), rst=lambda t: _ramp(t, 100e-6))
-    got, text = verdict("startup", job.limits, early)
+    got, text, _ = verdict("startup", job.limits, early)
     assert got == "flagged"
     assert "releases U16.7 (NRST) at " in text and "before the rail reaches 3.267 V" in text
 
@@ -83,11 +83,11 @@ def test_load_step_flags_a_droop_below_the_downstream_minimum():
     def dip(depth: float):
         return lambda t: depth if t1 <= t <= t1 + 10e-6 else _ramp(t)
 
-    got, text = verdict("load_step", step.limits, _rows(step.limits.stop, dip(3.1)))
+    got, text, _ = verdict("load_step", step.limits, _rows(step.limits.stop, dip(3.1)))
     assert got == "passed"
     assert text.startswith("Droops to 3.100 V at the step, back in band ")
 
-    got, text = verdict("load_step", step.limits, _rows(step.limits.stop, dip(1.5)))
+    got, text, _ = verdict("load_step", step.limits, _rows(step.limits.stop, dip(1.5)))
     assert got == "flagged"
     assert "droops to 1.500 V, below 1.700 V (U16 supply min)" in text
 
@@ -103,18 +103,18 @@ def test_dropout_flags_regulation_lost_close_to_the_nominal_input():
     def follows(margin: float):
         return lambda t: min(_ramp(t), vin(t) - margin)
 
-    got, text = verdict("dropout", lim, _rows(stop, _ramp, vin))  # a buck-boost holds on
+    got, text, _ = verdict("dropout", lim, _rows(stop, _ramp, vin))  # a buck-boost holds on
     assert got == "passed"
     assert text == (
         "Stays in band (3.267 V–3.333 V (±1 %)) down to 2.940 V in. "
         "The datasheet's dropout puts it near 3.500 V." + ORBIT_SETUP
     )
 
-    got, text = verdict("dropout", lim, _rows(stop, follows(0.2), vin))
+    got, text, _ = verdict("dropout", lim, _rows(stop, follows(0.2), vin))
     assert got == "flagged"
     assert "leaves its band at 3.461 V in, only 0.139 V below the nominal 3.600 V" in text
 
-    got, text = verdict(
+    got, text, _ = verdict(
         "dropout", dataclasses.replace(lim, vin=4.0), _rows(stop, follows(0.2), vin)
     )
     assert got == "passed" and text.startswith(

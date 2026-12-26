@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# review.sh — prepare a pre-fab review for a coding agent, and check what it wrote.
+# review.sh — prepare a pre-fab review for a coding agent, check what it wrote,
+# and run the board's simulations.
 #
 # Usage:
 #   ./scripts/agent/review.sh prepare <project folder> [--pcb]
 #   ./scripts/agent/review.sh facts <run id> <ref> <facts.json>
 #   ./scripts/agent/review.sh context <run id> <project folder> [--pcb]
 #   ./scripts/agent/review.sh check <run id> <answer.json>
+#   ./scripts/agent/review.sh simulate <run id> <project folder> [--pcb] [--analyses <list>]
 #
 # prepare: reads the KiCad project and writes data/agent/<run id>/ in this
 #   repo: instructions.md, input.md and schema.json. --pcb also reads the
@@ -19,6 +21,11 @@
 #   aren't the ones prepare read.
 # check: checks the answer against the prepared input and prints each claim's
 #   label. Exits 2 when the answer doesn't fit schema.json.
+# simulate: runs the simulations the web page runs, with the recorded facts,
+#   and writes a report for each to simulations/ in that folder. Takes the
+#   same project folder, and --pcb, as context does. Looks up each IC's SPICE
+#   model online, and can take many minutes. --analyses picks the vendor-model
+#   simulations: startup (the default), load_step, dropout, comma-separated.
 #
 # The backend container must be up (make up). The files go to the container
 # as a tar on stdin, and no copy of the project stays in data/. No command
@@ -33,6 +40,7 @@ usage() {
   echo "       review.sh facts <run id> <ref> <facts.json>" >&2
   echo "       review.sh context <run id> <project folder> [--pcb]" >&2
   echo "       review.sh check <run id> <answer.json>" >&2
+  echo "       review.sh simulate <run id> <project folder> [--pcb] [--analyses <list>]" >&2
   exit 2
 }
 
@@ -106,6 +114,19 @@ case "${1:-}" in
     [[ $# -eq 3 ]] || usage
     [[ -f "$3" ]] || { echo "error: no file $3" >&2; exit 2; }
     in_container check "$2" <"$3"
+    ;;
+  simulate)
+    [[ $# -ge 3 ]] || usage
+    run="$2" folder="$3" pcb="" analyses=startup
+    shift 3
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --pcb) pcb=--pcb; shift ;;
+        --analyses) [[ $# -ge 2 ]] || usage; analyses="$2"; shift 2 ;;
+        *) usage ;;
+      esac
+    done
+    send_project "$folder" "$pcb" simulate "$run" "--analyses=$analyses"
     ;;
   *) usage ;;
 esac

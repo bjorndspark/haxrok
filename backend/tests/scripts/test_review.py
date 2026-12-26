@@ -1,8 +1,8 @@
 """``scripts/review.py``, the container's side of ``scripts/agent/review.sh``:
 ``prepare`` writes a review's input for a coding agent, ``facts`` checks what
-it read from a datasheet, ``context`` writes the input again with those facts
-and ``check`` checks its answer. kicad-cli and the datasheet lookup are faked,
-and a call to the model fails the test."""
+it read from a datasheet, ``context`` writes the input again with those facts,
+``check`` checks its answer and ``simulate`` runs the simulations. kicad-cli,
+ngspice and the lookups are faked, and a call to the model fails the test."""
 
 import asyncio
 import io
@@ -31,7 +31,10 @@ from app.features.debug.schemas import (
     Hypothesis,
     LimitFact,
     PinFact,
+    SpiceModelStatus,
 )
+from app.features.debug.spice.report import HEADINGS
+from app.features.debug.spice.runner import Log, Run
 from scripts import review
 from tests.debug import fakes
 from tests.debug.fakes import (
@@ -41,6 +44,7 @@ from tests.debug.fakes import (
     _analysis,
     _diagnose,
     _files,
+    _rc_wrdata,
     _structure,
     _tiny_pdf,
 )
@@ -600,3 +604,187 @@ def test_prepare_says_when_the_datasheet_folder_cant_be_written(datasheet, monke
     monkeypatch.setattr(datasheet, "find", find)
     assert _run("prepare", stdin=_tar(_files())) == 2
     assert "must be writable by your user" in capsys.readouterr().err
+
+
+# --- the simulations --------------------------------------------------------------------
+
+
+def _node(pin: str) -> str:
+    """``REF.PIN(FUNCTION)`` as a netlist node."""
+    ref, _, rest = pin.partition(".")
+    number, _, function = rest.rstrip(")").partition("(")
+    return f'(node (ref "{ref}") (pin "{number}") (pinfunction "{function}"))'
+
+
+LDO_PARTS = {"U1": "MCU", "U2": "LDO-33", "U3": "LDO-33", "R1": "10k", "C1": "1u", "C2": "10u"}
+LDO_NETS = {
+    "+5V": "U2.1(VIN) U2.3(EN) U3.1(VIN) U3.3(EN)",
+    "+3V3": "U2.5(VOUT) R1.1 C2.1 U1.1(VDD)",
+    "/OUT|2": "U3.5(VOUT)",  # names no voltage, so U3 isn't simulated
+    "EN": "R1.2 C1.1 U1.8(EN)",
+    "GND": "C1.2 C2.2 U2.2(GND) U3.2(GND)",
+}
+LDO_NETLIST = (
+    '(export (version "E") (components '
+    + " ".join(f'(comp (ref "{r}") (value "{v}"))' for r, v in LDO_PARTS.items())
+    + ") (nets "
+    + " ".join(
+        f'(net (name "{name}") {" ".join(map(_node, pins.split()))})'
+        for name, pins in LDO_NETS.items()
+    )
+    + "))"
+)
+
+
+class FakeNgspice:
+    """Every model loads and every RC runs; U2's rail comes up to 3.3 V, but
+    only to 3.0 V behind the bench supply's current limit."""
+
+    rc_runs = True
+
+    def __init__(self, timeout_s: float | None = None) -> None:
+        pass
+
+    async def version(self) -> str | None:
+        return "ngspice-faked"
+
+    async def run(self, netlist: str) -> str | None:
+        return _rc_wrdata(netlist) if self.rc_runs else None
+
+    async def load(self, netlist: str, files: dict[str, bytes]) -> Log | None:
+        return Log(0, "Doing analysis\nNo. of Data Rows : 1")
+
+    async def transient(self, netlist: str, files: dict[str, bytes]) -> Run | None:
+        top = 3.0 if "Bbench" in netlist else 3.3
+        stop = float(next(x for x in netlist.splitlines() if x.startswith("tran ")).split()[2])
+        times = [i * stop / 100 for i in range(101)]
+        rows = [(t, min(t / (stop / 2), 1) * top) for t in times]
+        # The probes: the output, the input and the EN pin's RC.
+        return Run(0, "\n".join(f"{t} {v} {t} 5 {t} 0" for t, v in rows), "")
+
+
+@pytest.fixture
+def ldo_board(monkeypatch, datasheet, tmp_path) -> str:
+    """A prepared run of a board with an LDO, its facts recorded."""
+    library = tmp_path / "ldo.lib"
+    library.write_text(".SUBCKT LDO33 VIN GND EN VOUT\nR1 VIN VOUT 1\n.ENDS\n")
+
+    class LdoModels(FakeSpiceModels):
+        async def find(self, parts, datasheets, files, root) -> list[SpiceModelStatus]:
+            assert {d.ref: d.status for d in datasheets}["U2"] == "found"
+            return [
+                SpiceModelStatus(
+                    ref=p.ref,
+                    value=p.value,
+                    status="ngspice",
+                    source="web",
+                    url="https://example.com/ldo.lib",
+                    file="ldo.lib",
+                    subckt="LDO33",
+                    path=str(library),
+                )
+                if p.value == "LDO-33"
+                else SpiceModelStatus(ref=p.ref, value=p.value, status="none", reason="faked")
+                for p in parts
+            ]
+
+    monkeypatch.setattr(fakes, "NETLIST", LDO_NETLIST)
+    monkeypatch.setattr(review, "SpiceModels", LdoModels)
+    monkeypatch.setattr(review, "Ngspice", FakeNgspice)
+    monkeypatch.setattr(settings, "SPICE_CACHE_TTL_S", 0)
+    monkeypatch.setattr(settings, "SPICE_MODEL_DIR", str(tmp_path / "models"))
+    assert _run("prepare", stdin=_tar(_files())) == 0
+    (folder,) = Path(settings.DEBUG_AGENT_DIR).iterdir()
+
+    def limit(parameter: str, page: int, unit: str, **bounds: float) -> LimitFact:
+        got = _limit(parameter, page).model_copy(update={"pins": [], "unit": unit})
+        return got.model_copy(update={"min": None, "max": None, **bounds})
+
+    limits = [
+        limit("Output current", 1, "A", max=0.5),
+        limit("Output voltage accuracy", 3, "%", min=-2, max=2),
+        limit("Start-up time", 3, "µs", typ=400),
+    ]
+    read = _facts().model_copy(update={"pins": [], "limits": limits})
+    assert _run("facts", folder.name, "U2", stdin=read.model_dump_json().encode()) == 0
+    return folder.name
+
+
+def _reports(run_id: str) -> dict[str, str]:
+    """Each report by its simulation's id."""
+    folder = Path(settings.DEBUG_AGENT_DIR) / run_id / "simulations"
+    return {p.stem: p.read_text() for p in folder.glob("*.md")}
+
+
+def test_simulate_writes_a_report_for_each_simulation(ldo_board, capsys):
+    capsys.readouterr()
+    assert _run("simulate", ldo_board, stdin=_tar(_files())) == 0
+    out = capsys.readouterr().out
+    folder = Path(settings.DEBUG_AGENT_DIR) / ldo_board / "simulations"
+    assert f"sim1 passed: EN rising as U2's rail ramps up\n  {folder / 'sim1.md'}\n" in out
+    assert "vm1 passed: " in out and "vm2 flagged: " in out and "vm3 skipped: " in out
+    assert "4 simulations: 1 flagged, 2 passed, 1 skipped" in out
+    assert "no vendor-model simulation of U1: faked" in out
+
+    reports = _reports(ldo_board)
+    assert sorted(reports) == ["sim1", "vm1", "vm2", "vm3"]
+    for text in reports.values():
+        assert [x[3:] for x in text.splitlines() if x.startswith("## ")] == list(HEADINGS)
+    assert sorted(p.stem for p in folder.glob("*.svg")) == ["sim1", "vm1", "vm2"]
+
+    rise, nominal, bench, skipped = (reports[i] for i in ("sim1", "vm1", "vm2", "vm3"))
+    assert "| Resistor | 10 kΩ | Schematic: R1 |" in rise
+    assert "| Rail's rise | 400 µs | Datasheet: U2's datasheet, p. 3: start-up time |" in rise
+    assert "| Release level | 0.7 × 3.3 V | Assumption: " in rise
+    assert "| Load on +3V3 | 500 mA | Datasheet: U2's datasheet, p. 1: " in nominal
+    assert "The load leaves out" not in nominal  # the rated current is all of it
+    assert "| Output's band | 3.234 V–3.366 V (±2 %) | Datasheet: U2's datasheet, p. 3 |" in nominal
+    assert "| C2 | 10u (1e-05 in the deck) | Schematic: C2 |" in nominal
+    assert "| The output settles at | 3.300 V | 3.234 V–3.366 V (±2 %) | yes |" in nominal
+    assert "Passed: " in nominal and "![" in nominal and "downloaded from https://" in nominal
+    assert "| Source's current limit | 1 A | Assumption: " in bench
+    assert "Flagged: " in bench and "| 3.000 V | 3.234 V–3.366 V (±2 %) | **no** |" in bench
+    assert "Skipped, so nothing was measured: Not simulated: its output net" in skipped
+
+
+def test_simulate_records_each_simulation_and_changes_no_answer(ldo_board):
+    assert _run("check", ldo_board, stdin=_answer()) == 0
+    assert _run("simulate", ldo_board, stdin=_tar(_files())) == 0
+    lines = _lines(ldo_board)
+    sent = [x["data"]["data"] for x in lines if x["data"].get("event") == "simulation"]
+    assert [sim["id"] for sim in sent] == ["sim1", "vm3", "vm1", "vm2"]
+    # As a web review records it: the grounds are the report's only.
+    assert "grounds" not in sent[0]
+    assert replay.replay(lines).unchanged
+
+
+def test_simulate_reports_an_rc_run_that_gave_no_waveform(ldo_board, monkeypatch, capsys):
+    assert _run("simulate", ldo_board, stdin=_tar(_files())) == 0
+    monkeypatch.setattr(FakeNgspice, "rc_runs", False)
+    assert _run("simulate", ldo_board, "--analyses", "", stdin=_tar(_files())) == 0
+    assert "1 simulation: 1 failed\n" in capsys.readouterr().out
+    # The first run's reports and waveforms are gone.
+    folder = Path(settings.DEBUG_AGENT_DIR) / ldo_board / "simulations"
+    assert [p.name for p in folder.iterdir()] == ["sim1.md"]
+    text = _reports(ldo_board)["sim1"]
+    assert "Failed, so nothing was measured: ngspice gave no waveform" in text
+    assert "| Resistor | 10 kΩ | Schematic: R1 |" in text
+
+
+def test_simulate_refuses_other_files_an_unknown_analysis_and_no_ngspice(
+    ldo_board, monkeypatch, capsys
+):
+    before = _lines(ldo_board)
+    pro, root, (sub, data) = _files()
+    assert _run("simulate", ldo_board, stdin=_tar([pro, root, (sub, data + b"\n")])) == 2
+    assert "power.kicad_sch changed" in capsys.readouterr().err
+    assert _run("simulate", ldo_board, "--analyses", "bode", stdin=_tar(_files())) == 2
+    assert "startup, load_step or dropout" in capsys.readouterr().err
+
+    async def missing(self) -> None:
+        return None
+
+    monkeypatch.setattr(FakeNgspice, "version", missing)
+    assert _run("simulate", ldo_board, stdin=_tar(_files())) == 2
+    assert "ngspice isn't installed" in capsys.readouterr().err
+    assert _lines(ldo_board) == before and _reports(ldo_board) == {}

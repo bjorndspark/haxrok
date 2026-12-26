@@ -63,7 +63,7 @@ def test_the_chain_runs_from_the_battery_through_the_fuse_and_mux():
         "source through F1 (1A) as an ideal wire, U3 (TPS2121) as an ideal switch; "
         "load +3.3V's budget, 150 mA, without U16."
     )
-    _, text = verdict("startup", job.limits, _rows(649.5e-6, _ramp))
+    _, text, _ = verdict("startup", job.limits, _rows(649.5e-6, _ramp))
     assert text.endswith(" " + job.limits.setup)
 
 

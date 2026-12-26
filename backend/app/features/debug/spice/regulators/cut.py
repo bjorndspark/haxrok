@@ -28,10 +28,29 @@ from app.features.debug.circuit.values import (
     parse_ohms,
 )
 from app.features.debug.datasheets.regulator import Ratings
-from app.features.debug.kicad.design import Design, is_inductor
-from app.features.debug.schemas import PowerPart, PowerTree, SpiceModelStatus
+from app.features.debug.kicad.design import Design, Part, is_inductor
+from app.features.debug.schemas import (
+    PowerPart,
+    PowerRail,
+    PowerTree,
+    RailBudget,
+    SimSource,
+    SimValue,
+    SpiceModelStatus,
+    VoltageBasis,
+)
 from app.features.debug.spice.convert import ModelFiles
-from app.features.debug.spice.regulators.types import NOMINAL, Chain, Corner, Mux, Switch, _Cut, _v
+from app.features.debug.spice.regulators.types import (
+    NOMINAL,
+    Chain,
+    Corner,
+    Mux,
+    Origin,
+    Switch,
+    _Cut,
+    _v,
+    pages,
+)
 
 logger = get_logger(__name__)
 
@@ -228,6 +247,55 @@ def _source_said(tree: PowerTree, c: Chain, vin: float, corner: Corner = NOMINAL
     return f"{what} {net} at {_v(vin)}{how}, as {_supply(corner)}"
 
 
+# What kind of source each of the power tree's voltage bases is.
+_BASIS_SOURCE: dict[VoltageBasis, SimSource] = {
+    "named": "schematic",
+    "calculated": "calculated",
+    "fixed": "schematic",
+    "datasheet": "datasheet",
+    "upstream": "calculated",
+    "usb": "assumption",
+    "charger": "assumption",
+    "default": "assumption",
+    "user": "assumption",
+    "unknown": "unknown",
+}
+
+
+def _vin_from(rail: PowerRail, corner: Corner) -> Origin:
+    """Where the voltage of the chain's source comes from. A voltage the
+    power tree inferred is an assumption, whatever it was inferred from."""
+    source = "assumption" if rail.inferred else _BASIS_SOURCE[rail.basis]
+    where = f"{rail.net}: {rail.note}" if rail.note else rail.net
+    if rail.min is not None and rail.max is not None and rail.min != rail.max:
+        end = corner.name if corner.name in ("min", "max") else "middle"
+        where += f"; the {end} of {_v(rail.min)}–{_v(rail.max)}"
+    return source, where
+
+
+def _load(net: str, budget: RailBudget) -> tuple[SimValue, ...]:
+    """The rail's load, then each part's share of it."""
+    total = SimValue(
+        name=f"Load on {net}",
+        value=f"{budget.load_ma:g} mA",
+        source="calculated",
+        where="the sum of the currents below",
+    )
+    each = [
+        SimValue(
+            name=f"{x.ref}'s current",
+            value=f"{x.ma:g} mA",
+            source="datasheet" if x.note.startswith("datasheet") else "calculated",
+            where=f"{x.ref}'s {x.note}".replace("datasheet p.", "datasheet, p. ")
+            if x.note.startswith("datasheet")
+            else x.note,
+        )
+        for x in budget.loads
+        if x.ma is not None
+    ]
+    return (total, *each)
+
+
 def _new_node(nodes: dict[str, str]) -> str:
     """The next free ``n<k>`` deck node."""
     return f"n{sum(1 for v in nodes.values() if v.startswith('n')) + 1}"
@@ -304,20 +372,30 @@ def _mux_lines(
     ]
 
 
-def _passives(design: Design, nodes: dict[str, str], skip: set[str], derate: float) -> list[str]:
-    """The R, C, L and D (not in ``skip``) with both ends on ``nodes``, as
-    deck lines; a ceramic C or an L at ``derate`` of its value."""
-    lines: list[str] = []
+def _between(
+    design: Design, nodes: dict[str, str], skip: set[str]
+) -> list[tuple[Part, list[tuple[str, str]], tuple[str, str]]]:
+    """The R, C, L and D (not in ``skip``) with both ends on two of
+    ``nodes``: each part, its (pin, net) ends and their deck nodes."""
+    found = []
     for part in design.parts.values():
-        letter = _head(part.ref)
-        if letter not in ("R", "C", "L", "D") or part.ref in skip:
+        if _head(part.ref) not in ("R", "C", "L", "D") or part.ref in skip:
             continue
         ends = _pins_of(design, part.ref)
         if len(ends) != 2 or not all(net in nodes for _, net in ends):
             continue
         a, b = (nodes[net] for _, net in ends)
-        if a == b:
-            continue
+        if a != b:
+            found.append((part, ends, (a, b)))
+    return found
+
+
+def _passives(design: Design, nodes: dict[str, str], skip: set[str], derate: float) -> list[str]:
+    """The R, C, L and D (not in ``skip``) with both ends on ``nodes``, as
+    deck lines; a ceramic C or an L at ``derate`` of its value."""
+    lines: list[str] = []
+    for part, ends, (a, b) in _between(design, nodes, skip):
+        letter = _head(part.ref)
         name = _element(letter, part.ref)
         if letter == "D":
             k, an = _diode_ends(design, part.ref, ends, nodes)
@@ -377,9 +455,17 @@ def _cut(
         return f"its output net {net_out} doesn't name a voltage"
     up = chain(tree, net_in) if tree is not None else None
     vin = up.vin if up is not None and up.vin is not None else None
-    if vin is None:
+    if vin is not None and up is not None and tree is not None:
+        vin_from = _vin_from(next(r for r in tree.rails if r.net == up.nets[0]), corner)
+    else:
         up = None  # a source with no voltage: the regulator alone, as before
-        vin = named_voltage(net_in) or rate.vin
+        named = named_voltage(net_in)
+        vin = named or rate.vin
+        vin_from = (
+            ("schematic", f"the name of the net {net_in}")
+            if named
+            else ("datasheet", f"{pages(ref, *rate.vin_pages)}: the typical input")
+        )
     if vin is None:
         return (
             f"its input net {net_in} doesn't name a voltage and the datasheet gives no "
@@ -399,9 +485,21 @@ def _cut(
         current = budget.load_ma / 1e3
         unknown = f", without {', '.join(budget.unknown)}" if budget.unknown else ""
         load_said = f"{net_out}'s budget, {current * 1e3:g} mA{unknown}"
+        load = _load(net_out, budget)
+        left_out = tuple(budget.unknown)
     elif rate.current is not None:
         current = rate.current
         load_said = f"the rated {current * 1e3:g} mA, no budget for {net_out}"
+        left_out = ()  # the rated current is the whole load
+        rated = pages(ref, rate.current_page)
+        load = (
+            SimValue(
+                name=f"Load on {net_out}",
+                value=f"{current * 1e3:g} mA",
+                source="datasheet",
+                where=f"{rated}: the rated output current, as the rail's own load isn't known",
+            ),
+        )
     else:
         return "the datasheet facts give no rated output current and its rail has no budget"
     nodes: dict[str, str] = {net_in: "vin", net_out: "out"}
@@ -528,6 +626,10 @@ def _cut(
         files=mux_files,
         includes=tuple(includes),
         stepped=stepped,
+        vin_from=vin_from,
+        load=load,
+        via=tuple(via),
+        unknown=left_out,
     )
 
 

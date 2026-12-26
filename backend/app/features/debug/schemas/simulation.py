@@ -38,7 +38,45 @@ SimAnalysis = Literal["startup", "load_step", "dropout"]
 SimVerdict = Literal["passed", "flagged", "timed_out", "failed", "skipped"]
 """A vendor-model simulation's outcome: within the datasheet limits, outside
 them, stopped at the timeout, ngspice failed, or not run (the text says why).
-A ramped RC run is only ever ``passed`` or ``flagged``."""
+A ramped RC run is ``passed`` or ``flagged``; an RC run ngspice gave no
+waveform for is ``failed``, and only a coding agent's review gets it."""
+
+
+SimSource = Literal["schematic", "datasheet", "calculated", "assumption", "unknown"]
+"""Where a simulated value comes from: a part or net of the schematic, a
+datasheet page, other values, the app's own assumption, or nothing known."""
+
+
+class SimValue(BaseModel):
+    """One value a simulation used, and where it comes from."""
+
+    name: str
+    value: str
+    source: SimSource
+    where: str = Field(description='"R9", "U5\'s datasheet, p. 4", or what is assumed.')
+
+
+class SimCheck(BaseModel):
+    """One value measured on the waveform, beside its limit."""
+
+    name: str
+    measured: str
+    limit: str = Field(description='"" when it has none.')
+    within: bool | None = Field(description="None when nothing is checked.")
+
+
+class SimGrounds(BaseModel):
+    """What a simulation's report shows besides the waveform
+    (``spice.report``): what it stands on, so a person can judge it."""
+
+    why: str = Field(description="Why this circuit was picked.")
+    corner: str
+    model: str
+    plotted: str = Field(description="What the waveform is the voltage of.")
+    deck: str = Field(description="The whole deck; ``Simulation.deck`` may be cut.")
+    values: list[SimValue]
+    checks: list[SimCheck] = Field(default_factory=list)
+    unmodelled: list[str] = Field(description="What the simulation leaves out, a sentence each.")
 
 
 class SimRamp(BaseModel):
@@ -54,6 +92,9 @@ class SimRamp(BaseModel):
     )
     accuracy: float = Field(gt=0, lt=0.5, description="Output accuracy, as a fraction.")
     accuracy_cited: bool = Field(description="False: ±5 % assumed, no datasheet value.")
+    # The datasheet pages of both, for a report. Not sent to the browser.
+    t_pages: list[int] = Field(default_factory=list, exclude=True)
+    accuracy_page: int | None = Field(default=None, exclude=True)
 
 
 class SimCircuit(BaseModel):
@@ -119,3 +160,5 @@ class Simulation(BaseModel):
     finding: str | None = Field(
         default=None, max_length=20, description="A with-fix run: the WiringFinding it fixes."
     )
+    # For a report (``spice.report``). Not sent to the browser.
+    grounds: SimGrounds | None = Field(default=None, exclude=True)

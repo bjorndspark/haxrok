@@ -134,6 +134,10 @@ skill when started in this repo.
    `.kicad_pro`, the report also says which issues are new, unchanged, fixed or
    accepted since the last review. The prepared input, the facts read from
    the datasheets and the answer stay in `data/agent/<run id>/`.
+4. After the review, the coding agent runs the simulations the web page runs,
+   which can take many minutes. Each one gets a report in
+   `data/agent/<run id>/simulations/` with every value and its source, the
+   waveform beside its limits, and what the simulation doesn't show.
 
 The one command that needs a permission is `./scripts/agent/review.sh`, which
 reaches the backend through Docker:
@@ -141,7 +145,7 @@ reaches the backend through Docker:
 | Coding agent | What it needs |
 |---|---|
 | Claude Code | Allow `./scripts/agent/review.sh` when Claude Code asks. |
-| Codex | Codex's sandbox blocks Docker, so `./scripts/agent/review.sh` has to run outside the sandbox: approve that command when Codex asks, and no other. With `--approve-for-me`, Codex's automatic reviewer refused the command until the request said that the schematic may go to OpenAI, that `prepare` may download the datasheets, and that `./scripts/agent/review.sh` may run outside the sandbox. |
+| Codex | Codex's sandbox blocks Docker, so `./scripts/agent/review.sh` has to run outside the sandbox: approve that command when Codex asks, and no other. With `--approve-for-me`, Codex's automatic reviewer refused the command until the request said that the schematic may go to OpenAI, that `prepare` may download the datasheets, that `simulate` may download the SPICE models, and that `./scripts/agent/review.sh` may run outside the sandbox. |
 | opencode | Nothing: opencode's default permissions let the command run. |
 
 **Who gets the schematic:** the coding agent's model provider (by default
@@ -149,8 +153,8 @@ Anthropic for Claude Code and OpenAI for Codex; in opencode, the provider of
 the model you pick) gets the project's parts, nets and notes.
 `AI_BASE_URL` gets nothing. The agent reads the PCB only when you ask for it
 (`--pcb`). As on the web page, the backend downloads each datasheet from the
-schematic's URL, or looks up the part number at LCSC. The skill runs no
-simulations.
+schematic's URL, or looks up the part number at LCSC, and looks up
+each IC's SPICE model on the part's product page.
 
 ### How the app uses the model
 

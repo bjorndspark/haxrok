@@ -41,13 +41,15 @@ from dataclasses import replace
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.features.debug.circuit.values import format_seconds
 from app.features.debug.datasheets.facts import DatasheetReading
 from app.features.debug.datasheets.regulator import Ratings, ratings, supply_range
 from app.features.debug.kicad.design import Design
-from app.features.debug.schemas import PowerTree, SimAnalysis, SpiceModelStatus
+from app.features.debug.schemas import PowerTree, SimAnalysis, SimValue, SpiceModelStatus
 from app.features.debug.spice.convert import ModelFiles
 from app.features.debug.spice.rc import one_line
 from app.features.debug.spice.regulators.cut import _cut, _is_ic
+from app.features.debug.spice.regulators.grounds import grounds
 from app.features.debug.spice.regulators.types import (
     _RAMP,
     _STEP,
@@ -58,8 +60,10 @@ from app.features.debug.spice.regulators.types import (
     Limits,
     Mux,
     Skip,
+    Supply,
     _Cut,
     _v,
+    pages,
 )
 
 logger = get_logger(__name__)
@@ -88,6 +92,27 @@ def _window(rate: Ratings) -> float:
     if rate.startup is None:
         return _WINDOW_NO_FACTS
     return min(_RAMP + 1.1 * rate.startup, _WINDOW_MAX)
+
+
+def _window_said(ref: str, rate: Ratings) -> SimValue:
+    """The start-up window, and where it comes from."""
+    source, where = "datasheet", f"1.1 × the start-up time, {pages(ref, *rate.startup_pages)}"
+    if rate.startup is None:
+        source, where = "assumption", f"no start-up time among {ref}'s datasheet facts"
+    elif _RAMP + 1.1 * rate.startup > _WINDOW_MAX:
+        source = "assumption"
+        where = (
+            f"cut short: {pages(ref, *rate.startup_pages)} gives a start-up time of "
+            f"{format_seconds(rate.startup)}"
+        )
+    return SimValue.model_validate(
+        {
+            "name": "Start-up window",
+            "value": format_seconds(_window(rate)),
+            "source": source,
+            "where": where,
+        }
+    )
 
 
 def _source(wave: str, node: str = "vin", limit: float | None = None) -> list[str]:
@@ -188,13 +213,13 @@ def plan(
     def twinned(at: _Cut, corner: Corner, what: Sequence[SimAnalysis]) -> list[Job]:
         """The corner's jobs, each with its ideal-switch twin when a mux's
         model is in its cut."""
-        jobs = _jobs(ref, design, m, reading, what, rate, at, title, corner)
+        jobs = _jobs(status, design, m, reading, what, rate, at, title, corner)
         if not at.files:
             return jobs
         plain = _cut(design, ref, m, status, rate, tree, corner, _without_models(muxes))
         if not isinstance(plain, _Cut):
             return jobs
-        twins = _jobs(ref, design, m, reading, what, rate, plain, title, corner)
+        twins = _jobs(status, design, m, reading, what, rate, plain, title, corner)
         return [replace(j, ideal=t) for j, t in zip(jobs, twins, strict=True)]
 
     jobs = twinned(cut, NOMINAL, analyses)
@@ -224,11 +249,18 @@ def _because(job: Job, reason: str) -> Job:
     """An ideal-switch twin, its setup saying ``reason`` for leaving the
     mux's model out instead of ``_FOR_TIME``."""
     setup = job.limits.setup.replace(_FOR_TIME, reason)
-    return replace(job, limits=replace(job.limits, setup=setup))
+    said = job.grounds
+    if said is not None:
+        values = [
+            v.model_copy(update={"value": v.value.replace(_FOR_TIME, reason)}) for v in said.values
+        ]
+        unmodelled = [x.replace(_FOR_TIME, reason) for x in said.unmodelled]
+        said = said.model_copy(update={"values": values, "unmodelled": unmodelled})
+    return replace(job, limits=replace(job.limits, setup=setup), grounds=said)
 
 
 def _jobs(
-    ref: str,
+    status: SpiceModelStatus,
     design: Design,
     m: ModelFiles,
     reading: DatasheetReading,
@@ -239,10 +271,12 @@ def _jobs(
     corner: Corner,
 ) -> list[Job]:
     """One regulator's decks at one corner, an analysis each."""
+    ref = status.ref
     vout, vin, current = cut.vout, cut.vin, cut.current
     lo, hi = vout * (1 - rate.accuracy), vout * (1 + rate.accuracy)
     pct = f"±{rate.accuracy * 100:g} %" + ("" if rate.accuracy_cited else ", not cited")
-    over, over_label, droop, droop_label = _supply_limits(design, ref, cut, reading)
+    supply = _supply_limits(design, ref, cut, reading)
+    droop = supply.droop
     window = _window(rate)
     probes = ("out", "vin", *(["rst"] if cut.reset else []), *([cut.pg[0]] if cut.pg else []))
     if rate.switch_limit is not None:
@@ -260,10 +294,10 @@ def _jobs(
         lo,
         hi,
         pct,
-        over,
-        over_label,
+        supply.over,
+        supply.over_label,
         droop,
-        droop_label,
+        supply.droop_label,
         window,
         window,
         dropout=rate.dropout,
@@ -281,6 +315,7 @@ def _jobs(
     rise = f"0 {vin if cut.stepped else 0:g} {_RAMP:g} {vin:g}"
     jobs: list[Job] = []
     for analysis in analyses:
+        timing = [_window_said(ref, rate)]
         if analysis == "startup":
             limits = base
             sources = [
@@ -297,6 +332,15 @@ def _jobs(
                 f"Istep out 0 PWL(0 0 {t1:g} 0 {t1 + 1e-6:g} {(1 - _LIGHT) * current:g})",
             ]
             what = f"load step to {current * 1e3:g} mA"
+            timing.append(
+                SimValue(
+                    name="Load step",
+                    value=f"{_LIGHT * 100:g} % to 100 % of the load in 1 µs, at "
+                    f"{format_seconds(t1)}",
+                    source="assumption",
+                    where="a fixed step",
+                )
+            )
         else:
             if rate.dropout is None:
                 continue
@@ -308,6 +352,20 @@ def _jobs(
                 f"Rload out 0 {vout / current:g}",
             ]
             what = "dropout"
+            timing += [
+                SimValue(
+                    name="Input's sweep",
+                    value=f"down to {_v(vend)} in {format_seconds(_SWEEP)}",
+                    source="assumption",
+                    where="a fixed sweep",
+                ),
+                SimValue(
+                    name="Dropout voltage",
+                    value=_v(rate.dropout),
+                    source="datasheet",
+                    where=pages(ref, rate.dropout_page),
+                ),
+            ]
         start = f" from {cut.source_net}" if cut.source_net else ""
         full = f"{title} {what}{start}{_corner_said(corner, vin)}, vendor model"
         deck = _deck(full, m.name, cut, sources, limits.stop, probes)
@@ -321,6 +379,9 @@ def _jobs(
                 {**m.files, **cut.files},
                 frozenset(cut.nodes),
                 corner=corner.name,
+                grounds=grounds(
+                    design, status, cut, rate, corner, analysis, limits, supply, timing, deck
+                ),
             )
         )
     return jobs
@@ -336,11 +397,9 @@ def _corner_said(corner: Corner, vin: float) -> str:
     return ""
 
 
-def _supply_limits(
-    design: Design, ref: str, cut: _Cut, reading: DatasheetReading
-) -> tuple[float, str, float, str]:
-    """(overshoot ceiling, label, droop floor, label): the tightest supply
-    range of the ICs on the output, from their facts, else nominal ±10 %."""
+def _supply_limits(design: Design, ref: str, cut: _Cut, reading: DatasheetReading) -> Supply:
+    """The overshoot ceiling and the droop floor: the tightest supply range
+    of the ICs on the output, from their facts, else nominal ±10 %."""
     net_out = next(net for net, node in cut.nodes.items() if node == "out")
     ranges = []
     for other in sorted({n.ref for n in design.nets[net_out] if n.ref != ref and _is_ic(n.ref)}):
@@ -350,12 +409,22 @@ def _supply_limits(
     vout = cut.vout
     if not ranges:
         pct = f"{_DEFAULT_SUPPLY * 100:g} %"
-        return (
+        why = f"±{pct}: no supply range among the datasheet facts of the ICs on the output"
+        return Supply(
             vout * (1 + _DEFAULT_SUPPLY),
             f"nominal +{pct}",
+            ("assumption", why),
             vout * (1 - _DEFAULT_SUPPLY),
             f"nominal −{pct}",
+            ("assumption", why),
         )
-    top_ref, (_, top) = min(ranges, key=lambda r: r[1][1])
-    bottom_ref, (bottom, _) = max(ranges, key=lambda r: r[1][0])
-    return top, f"{top_ref} supply max", bottom, f"{bottom_ref} supply min"
+    top_ref, top = min(ranges, key=lambda r: r[1].hi)
+    bottom_ref, bottom = max(ranges, key=lambda r: r[1].lo)
+    return Supply(
+        top.hi,
+        f"{top_ref} supply max",
+        ("datasheet", f"{pages(top_ref, top.page)}: the supply's maximum"),
+        bottom.lo,
+        f"{bottom_ref} supply min",
+        ("datasheet", f"{pages(bottom_ref, bottom.page)}: the supply's minimum"),
+    )

@@ -91,11 +91,15 @@ from app.features.debug.schemas.review_file import (
 )
 from app.features.debug.schemas.simulation import (
     SimAnalysis,
+    SimCheck,
     SimCircuit,
+    SimGrounds,
     SimLevel,
     SimPeak,
     SimRamp,
+    SimSource,
     Simulation,
+    SimValue,
     SimVerdict,
     TimeUnit,
 )

@@ -31,6 +31,10 @@ class SpiceLoader(Protocol):
         ...
 
 
+class RunnerAndLoader(SpiceRunner, SpiceLoader, Protocol):
+    """Runs an RC deck and checks that a model loads."""
+
+
 @dataclass(frozen=True)
 class Run:
     """One vendor-model transient: the ``wrdata`` output (None when there

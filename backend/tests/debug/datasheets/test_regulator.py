@@ -50,7 +50,7 @@ def test_supply_range_is_the_widest_that_holds_the_rail():
         _fact("VDD rising threshold", 1.6, None, 1.8),
         _fact("Supply voltage VBAT", 1.0, None, 1.8),
     ]
-    assert supply_range(facts, 3.3) == (1.7, 3.6)
+    assert supply_range(facts, 3.3) == (1.7, 3.6, 1)
     assert supply_range(facts[2:], 3.3) is None
 
 

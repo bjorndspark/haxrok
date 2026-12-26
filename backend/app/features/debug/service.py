@@ -21,8 +21,8 @@ about one simulation afterwards, ``ask_result`` a follow-up about the run;
 ``rerun`` re-runs an RC simulation with the user's R and C (a what-if).
 ``prepare_review`` is phase 1 for a coding agent, which reads the datasheets
 and writes the answer in place of the model calls; ``rebuild_review`` builds
-the input again with the facts it read, and ``analysis.answer`` checks the
-facts and the answer.
+the input again with the facts it read, ``simulate_review`` runs phase 2's
+simulations, and ``analysis.answer`` checks the facts and the answer.
 The kicad and ngspice runners, the datasheet finder and reader, the
 model calls and the run's recorder (``record``) are passed in, so tests
 fake them.
@@ -91,13 +91,14 @@ from app.features.debug.schemas import (
     ResultAskRequest,
     SimAnalysis,
     Simulation,
+    SpiceModelStatus,
     Symptom,
 )
 from app.features.debug.spice import convert, rc
 from app.features.debug.spice.models import NoSpiceModels, SpiceModelFinder
 from app.features.debug.spice.regulators.rails import by_rail, ramped
 from app.features.debug.spice.regulators.run import simulate as simulate_regulators
-from app.features.debug.spice.runner import ModelRunner, SpiceLoader, SpiceRunner
+from app.features.debug.spice.runner import ModelRunner, RunnerAndLoader, SpiceLoader, SpiceRunner
 
 logger = get_logger(__name__)
 
@@ -351,6 +352,52 @@ async def rebuild_review(
     recorder.append("context", record.context_data(ctx))
     recorder.append("event", {"event": "datasheet_facts", "data": context.facts_event(ctx)})
     return ctx
+
+
+@dataclass(frozen=True)
+class ReviewSimulations:
+    """A review's simulations: each IC's SPICE model, and the runs."""
+
+    models: list[SpiceModelStatus]
+    runs: AsyncIterator[Simulation]
+
+
+async def simulate_review(
+    files: list[tuple[str, bytes]],
+    kicad: KicadRunner,
+    lines: Sequence[dict[str, Any]],
+    recorder: record.Recorder,
+    spice_models: SpiceModelFinder,
+    ngspice: RunnerAndLoader,
+    runner: ModelRunner,
+    analyses: Sequence[SimAnalysis],
+) -> ReviewSimulations:
+    """The simulations ``stream`` runs, for the review ``prepare_review``
+    recorded in ``lines``, with the facts the coding agent read. No model
+    call. Takes and raises what ``rebuild_review`` does about the files."""
+    _refuse_other_files(files, lines)
+    sheets = answer.RecordedDatasheets(lines)
+    prepared = await prepare(
+        files, "", [], kicad, sheets, spice_models, "review", ngspice=ngspice, analyses=analyses
+    )
+    runs = _review_runs(prepared, answer.reading(lines), recorder, ngspice, runner)
+    return ReviewSimulations(prepared.summary.spice_models, runs)
+
+
+async def _review_runs(
+    prepared: Prepared,
+    reading: DatasheetReading,
+    recorder: record.Recorder,
+    ngspice: SpiceRunner,
+    runner: ModelRunner,
+) -> AsyncIterator[Simulation]:
+    """Each simulation, recorded as ``stream`` records it."""
+    now, fed = by_rail(rc.plan(prepared.calculations, prepared.design), prepared.design)
+    rises = rc.simulate_or_fail([*now, *ramped(fed, reading)], ngspice)
+    for runs in (rises, _regulator_runs(prepared, reading, runner)):
+        async for sim in runs:
+            recorder.append("event", {"event": "simulation", "data": sim})
+            yield sim
 
 
 def _refuse_other_files(files: list[tuple[str, bytes]], lines: Sequence[dict[str, Any]]) -> None:

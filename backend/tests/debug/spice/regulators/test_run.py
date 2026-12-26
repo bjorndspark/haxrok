@@ -15,7 +15,7 @@ from app.features.debug.schemas import PowerPart, PowerTree, Simulation, WiringF
 from app.features.debug.spice.ngspice import Ngspice
 from app.features.debug.spice.regulators.decks import _LINEAR_OPTIONS
 from app.features.debug.spice.regulators.mux import probe_muxes
-from app.features.debug.spice.regulators.run import _queued, simulate
+from app.features.debug.spice.regulators.run import _fixed, _queued, simulate
 from app.features.debug.spice.regulators.types import Fixed, Mux
 from app.features.debug.spice.runner import Run
 from tests.debug.spice.regulators.fakes import (
@@ -26,8 +26,10 @@ from tests.debug.spice.regulators.fakes import (
     _chain_jobs,
     _design,
     _fact,
+    _mux_files,
     _mux_status,
     _muxed,
+    _muxed_job,
     _muxed_tree,
     _orbit,
     _rail,
@@ -402,3 +404,20 @@ async def test_the_min_and_max_runs_dont_wait_on_a_measurement_that_never_comes(
     sims = await _timed(runner, budget_s=300)
     assert [d.split()[0] for d in _with_model(runner)] == ["model"]
     assert [s.verdict for s in sims] == ["passed", "skipped", "skipped", "skipped"]
+
+
+def test_the_ideal_twin_of_a_run_with_a_fix_is_labelled_as_one():
+    job = _fixed(_muxed_job(Mux(_mux_files(), True, 0.01)), "a title", "vm1", "wf1")
+    assert job.ideal is not None and job.ideal.grounds is not None
+    assert (job.ideal.title, job.ideal.fix_of, job.ideal.finding) == ("a title", "vm1", "wf1")
+    assert "has wf1's fix; vm1 is the run as built" in job.ideal.grounds.why
+
+
+async def test_a_dropout_run_without_a_dropout_voltage_is_skipped_saying_why():
+    runner = FakeRunner()
+    given = ([_status()], {"tps63802.lib": TPS_LIB}, _orbit())
+    sims = [s async for s in simulate(*given, _reading(), ["dropout"], runner)]
+    assert [(s.id, s.ref, s.verdict) for s in sims] == [("vm1", "U15", "skipped")]
+    assert "no dropout voltage" in sims[0].text and runner.decks == []
+    cited = [s async for s in simulate(*given, _reading(dropout=True), ["dropout"], runner)]
+    assert [s.verdict for s in cited] != ["skipped"] and len(runner.decks) == 1

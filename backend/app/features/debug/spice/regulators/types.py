@@ -4,7 +4,15 @@ constants and number formatting that several of them use."""
 from dataclasses import dataclass, field
 
 from app.features.debug.kicad.design import Design
-from app.features.debug.schemas import PowerPart, PowerTree, SimAnalysis, WiringFix
+from app.features.debug.schemas import (
+    PowerPart,
+    PowerTree,
+    SimAnalysis,
+    SimGrounds,
+    SimSource,
+    SimValue,
+    WiringFix,
+)
 from app.features.debug.spice.convert import ModelFiles
 
 _RAMP = 50e-6  # the input's power-on ramp
@@ -15,6 +23,28 @@ _STEP = 0.25e-6  # print step, and the grid ``linearize`` puts the samples on
 # keeps the output on the print grid; ``uic`` skips the operating point,
 # which the models' internal state rarely solves.
 _SWITCHING_OPTIONS = ".options method=gear reltol=0.01 abstol=1e-9 vntol=1e-5 itl4=100 interp"
+
+
+Origin = tuple[SimSource, str]
+"""Where a value comes from, as ``SimValue`` says it: ``source``, ``where``."""
+
+
+def pages(ref: str, *on: int | None) -> str:
+    """The pages of ``ref``'s datasheet, said: "U5's datasheet, p. 3, 7"."""
+    known = ", ".join(str(p) for p in on if p is not None)
+    return f"{ref}'s datasheet" + (f", p. {known}" if known else "")
+
+
+@dataclass(frozen=True)
+class Supply:
+    """The range the ICs on the output can take, and where each end is from."""
+
+    over: float
+    over_label: str
+    over_from: Origin
+    droop: float
+    droop_label: str
+    droop_from: Origin
 
 
 @dataclass(frozen=True)
@@ -71,6 +101,7 @@ class Job:
     # step 2). ``simulate`` runs it instead when the model doesn't fit the
     # time budget or its run times out.
     ideal: "Job | None" = field(default=None, repr=False)
+    grounds: SimGrounds | None = field(default=None, repr=False)  # for the report
 
 
 @dataclass(frozen=True)
@@ -114,6 +145,13 @@ class _Cut:
     files: dict[str, bytes] = field(default_factory=dict, repr=False)
     includes: tuple[str, ...] = ()
     stepped: bool = False  # a mux's model on it needs its source stepped on
+    # For the report (``grounds``): where the source's voltage and the load
+    # come from, the chain's parts as ``setup`` says them, and the ICs whose
+    # current isn't in the load.
+    vin_from: Origin = ("unknown", "")
+    load: tuple[SimValue, ...] = ()
+    via: tuple[str, ...] = ()
+    unknown: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

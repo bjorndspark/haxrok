@@ -35,7 +35,7 @@ backend/app/
       calculations/      # one module per group of calculation kinds
     datasheets/          # the datasheets and the facts read from them
     checks/              # one module per check against the facts and the board
-    spice/               # RC simulations, the runners, the vendor models
+    spice/               # RC simulations, the runners, the vendor models, the reports
       regulators/        # the vendor-model simulations of regulators
     analysis/            # the model's input and its checked answer
     service.py, router.py
@@ -157,9 +157,13 @@ skills/<name>/SKILL.md   # skills for coding agents; `.claude/skills/<name>` and
   writes the input again with those facts;
   `./scripts/agent/review.sh check <run id> <answer.json>` checks the agent's
   answer and prints each claim's label and, when the project has a review
-  file, what is new, fixed and accepted since the last review
+  file, what is new, fixed and accepted since the last review;
+  `./scripts/agent/review.sh simulate <run id> <project folder> [--pcb]
+  [--analyses startup,load_step,dropout]` runs the web page's simulations with
+  those facts and writes a report for each to
+  `data/agent/<run id>/simulations/`
   (`backend/scripts/review.py`). The skill `review-board`
-  (`skills/review-board/SKILL.md`) runs all four and writes the facts and the
+  (`skills/review-board/SKILL.md`) runs all five and writes the facts and the
   answer between
 - `make docs` — regenerate `docs/architecture/api/routes.md` from the route
   table; run after changing routes
@@ -223,4 +227,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `015-review-from-an-agent.md` step 6.
+None.

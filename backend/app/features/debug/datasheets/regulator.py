@@ -7,6 +7,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from app.features.debug.datasheets.facts import DatasheetReading
 from app.features.debug.schemas import LimitFact, SimRamp
@@ -50,9 +51,13 @@ class Ratings:
     switch_page: int | None = None
     accuracy: float = _DEFAULT_ACCURACY  # output accuracy, as a fraction
     accuracy_cited: bool = False
+    accuracy_page: int | None = None
     dropout: float | None = None  # V
+    dropout_page: int | None = None
     startup: float | None = None  # summed start-up times, s
+    startup_pages: tuple[int, ...] = ()
     vin: float | None = None  # typical input, V
+    vin_pages: tuple[int, ...] = ()
 
 
 def scaled(value: float | None, unit: str, kind: str) -> float | None:
@@ -77,10 +82,16 @@ def ratings(limits: Sequence[LimitFact]) -> Ratings:
     timed = False
     vin = None
     conditions: Counter[float] = Counter()
+    accuracy_page = None
+    dropout_page = None
+    startup_pages: set[int] = set()
+    vin_pages: set[int] = set()
+    condition_pages: dict[float, set[int]] = {}
     for lim in limits:
         p = lim.parameter
         for m in _VIN_CONDITION.finditer(lim.conditions):
             conditions[float(m.group(1))] += 1
+            condition_pages.setdefault(float(m.group(1)), set()).add(lim.page)
         if current is None and _CURRENT.search(p) and not _NOT_RATED.search(p):
             # a rating may be only a guaranteed minimum ("min 2 A")
             rated = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
@@ -94,17 +105,22 @@ def ratings(limits: Sequence[LimitFact]) -> Ratings:
         elif accuracy is None and _ACCURACY.search(p) and lim.unit.strip() == "%":
             bounds = [abs(b) for b in (lim.min, lim.max) if b is not None]
             accuracy = max(bounds) / 100 if bounds else None
+            accuracy_page = lim.page
         elif dropout is None and _DROPOUT.search(p):
             dropout = scaled(lim.typ if lim.typ is not None else lim.max, lim.unit, "V")
+            dropout_page = lim.page
         elif _STARTUP.search(p) and not _NOT_STARTUP.search(p):
             t = scaled(lim.typ if lim.typ is not None else lim.max, lim.unit, "s")
             if t is not None:
                 startup += t
+                startup_pages.add(lim.page)
                 timed = True
         elif vin is None and _INPUT.search(p):
             vin = scaled(lim.typ, lim.unit, "V")
+            vin_pages = {lim.page}
     if vin is None and conditions:
         vin = conditions.most_common(1)[0][0]
+        vin_pages = condition_pages[vin]
     return Ratings(
         current=current if current and current > 0 else None,
         current_page=current_page if current and current > 0 else None,
@@ -112,9 +128,13 @@ def ratings(limits: Sequence[LimitFact]) -> Ratings:
         switch_page=switch_page if switch_limit and switch_limit > 0 else None,
         accuracy=accuracy or _DEFAULT_ACCURACY,
         accuracy_cited=accuracy is not None,
+        accuracy_page=accuracy_page if accuracy is not None else None,
         dropout=dropout,
+        dropout_page=dropout_page if dropout is not None else None,
         startup=startup if timed else None,
+        startup_pages=tuple(sorted(startup_pages)),
         vin=vin,
+        vin_pages=tuple(sorted(vin_pages)) if vin is not None else (),
     )
 
 
@@ -131,19 +151,29 @@ def ramp(ref: str, reading: DatasheetReading) -> SimRamp:
         t_s=t_s,
         accuracy=rate.accuracy if cited else _DEFAULT_ACCURACY,
         accuracy_cited=cited,
+        t_pages=list(rate.startup_pages) if t_s is not None else [],
+        accuracy_page=rate.accuracy_page if cited else None,
     )
 
 
-def supply_range(limits: Sequence[LimitFact], nominal: float) -> tuple[float, float] | None:
-    """An IC's operating supply range (V) that contains ``nominal``, the
+class SupplyRange(NamedTuple):
+    """An IC's operating supply range, V, and the datasheet page it's on."""
+
+    lo: float
+    hi: float
+    page: int
+
+
+def supply_range(limits: Sequence[LimitFact], nominal: float) -> SupplyRange | None:
+    """An IC's operating supply range that contains ``nominal``, the
     widest when its facts give several (VDD, VDDA)."""
-    best: tuple[float, float] | None = None
+    best: SupplyRange | None = None
     for lim in limits:
         if not _SUPPLY.search(lim.parameter) or _NOT_SUPPLY.search(lim.parameter):
             continue
         lo, hi = scaled(lim.min, lim.unit, "V"), scaled(lim.max, lim.unit, "V")
         if lo is None or hi is None or lo <= 0 or not lo <= nominal <= hi:
             continue
-        if best is None or hi - lo > best[1] - best[0]:
-            best = (lo, hi)
+        if best is None or hi - lo > best.hi - best.lo:
+            best = SupplyRange(lo, hi, lim.page)
     return best
