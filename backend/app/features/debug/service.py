@@ -51,8 +51,7 @@ from app.features.debug.analysis import (
 from app.features.debug.checks import layout, mcu
 from app.features.debug.circuit import pins, power, reference
 from app.features.debug.circuit.calculations.lookup import lookup as calc_lookup
-from app.features.debug.circuit.calculations.rc import RcLine
-from app.features.debug.datasheets import pdf, regulator
+from app.features.debug.datasheets import pdf
 from app.features.debug.datasheets.datasheet import DatasheetFinder, NoDatasheets
 from app.features.debug.datasheets.facts import (
     DatasheetReading,
@@ -96,7 +95,7 @@ from app.features.debug.schemas import (
 )
 from app.features.debug.spice import convert, rc
 from app.features.debug.spice.models import NoSpiceModels, SpiceModelFinder
-from app.features.debug.spice.regulators.cut import regulator_of
+from app.features.debug.spice.regulators.rails import by_rail, ramped
 from app.features.debug.spice.regulators.run import simulate as simulate_regulators
 from app.features.debug.spice.runner import ModelRunner, SpiceLoader, SpiceRunner
 
@@ -344,11 +343,7 @@ async def rebuild_review(
     project's files are sent again, since a run keeps none; raises
     ``BadRequestError`` when they aren't the ones the run was prepared from,
     and ``ValueError`` for a record ``prepare_review`` didn't write."""
-    changes = record.changed_files(record.last(lines, "input")["files"], load_project(files).files)
-    if changes:
-        raise BadRequestError(
-            "These aren't the files the run was prepared from: " + ", ".join(changes) + "."
-        )
+    _refuse_other_files(files, lines)
     prepared = await prepare(
         files, "", [], kicad, NoDatasheets(), NoSpiceModels(), "review", analyses=()
     )
@@ -356,6 +351,16 @@ async def rebuild_review(
     recorder.append("context", record.context_data(ctx))
     recorder.append("event", {"event": "datasheet_facts", "data": context.facts_event(ctx)})
     return ctx
+
+
+def _refuse_other_files(files: list[tuple[str, bytes]], lines: Sequence[dict[str, Any]]) -> None:
+    """Raises ``BadRequestError`` when ``files`` aren't the ones the run
+    recorded in ``lines`` was prepared from."""
+    changes = record.changed_files(record.last(lines, "input")["files"], load_project(files).files)
+    if changes:
+        raise BadRequestError(
+            "These aren't the files the run was prepared from: " + ", ".join(changes) + "."
+        )
 
 
 async def _stream(
@@ -387,7 +392,7 @@ async def _stream(
     try:
         sources = [_review(prepared, model, facts, reading, rec)]
         if ngspice is not None:
-            now, fed = _by_rail(rc.plan(prepared.calculations, prepared.design), prepared)
+            now, fed = by_rail(rc.plan(prepared.calculations, prepared.design), prepared.design)
             if now:
                 sources.append(_simulations(now, ngspice))
             if fed:
@@ -428,24 +433,7 @@ async def _vendor_simulations(
     start = time.monotonic()
     n = 0
     try:
-        got = await reading
-        async for sim in simulate_regulators(
-            prepared.summary.spice_models,
-            prepared.upload,
-            prepared.design,
-            got,
-            prepared.analyses,
-            runner,
-            context.budgeted_tree(prepared.design, prepared.calculations, got, prepared.battery),
-            context.fixes(
-                prepared.design,
-                prepared.calculations,
-                got,
-                prepared.erc,
-                prepared.labels,
-                prepared.battery,
-            ),
-        ):
+        async for sim in _regulator_runs(prepared, await reading, runner):
             n += 1
             await out.put(_event("simulation", sim.model_dump_json()))
     except Exception:
@@ -455,6 +443,23 @@ async def _vendor_simulations(
         out.put_nowait(_DONE)
 
 
+def _regulator_runs(
+    prepared: Prepared, reading: DatasheetReading, runner: ModelRunner
+) -> AsyncIterator[Simulation]:
+    """The board's vendor-model simulations, its wiring fixes' included."""
+    given = (prepared.design, prepared.calculations, reading)
+    return simulate_regulators(
+        prepared.summary.spice_models,
+        prepared.upload,
+        prepared.design,
+        reading,
+        prepared.analyses,
+        runner,
+        context.budgeted_tree(*given, prepared.battery),
+        context.fixes(*given, prepared.erc, prepared.labels, prepared.battery),
+    )
+
+
 async def _simulations(jobs: list[rc.Job], ngspice: SpiceRunner) -> AsyncIterator[SseEvent]:
     start = time.monotonic()
     n = 0
@@ -462,23 +467,6 @@ async def _simulations(jobs: list[rc.Job], ngspice: SpiceRunner) -> AsyncIterato
         n += 1
         yield _event("simulation", sim.model_dump_json())
     logger.info("ngspice: %d of %d simulations in %.2fs", n, len(jobs), time.monotonic() - start)
-
-
-def _by_rail(
-    jobs: list[rc.Job], prepared: Prepared
-) -> tuple[list[rc.Job], list[tuple[rc.Job, str]]]:
-    """``jobs`` split into those that run now and the enable/reset RCs whose
-    rail a regulator feeds, with that regulator's ref."""
-    now: list[rc.Job] = []
-    fed: list[tuple[rc.Job, str]] = []
-    for job in jobs:
-        rail = job.line.rail if isinstance(job.line, RcLine) else None
-        ref = regulator_of(prepared.design, rail) if rail else None
-        if ref is None:
-            now.append(job)
-        else:
-            fed.append((job, ref))
-    return now, fed
 
 
 async def _ramped_simulations(
@@ -494,8 +482,7 @@ async def _ramped_simulations(
     except Exception:
         logger.warning("datasheet reading failed; RC rails stay steps", exc_info=True)
         got = DatasheetReading()
-    jobs = [rc.with_ramp(job, regulator.ramp(ref, got)) for job, ref in fed]
-    async for ev in _simulations(jobs, ngspice):
+    async for ev in _simulations(ramped(fed, got), ngspice):
         yield ev
 
 
