@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-24 | 2026-12-26 | done | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
+| 2026-12-24 | 2026-12-27 | done | — | `006-power-chain-simulated.md` (the MCP server kept on file), `007-one-review-path-recorded.md` (run records and `make replay`), `012-benchmark-scorecard.md` (the baseline an agent is measured against), `DECISIONS.md` ("Evidence labels are checked references, not verified conclusions", "Runs are recorded as files", "The PCB is opt-in") |
 
 A review runs only from the web page today, and only the model behind
 `AI_BASE_URL` can write it. A user who already works in Claude Code, Codex
@@ -487,6 +487,21 @@ Proposed: `load_step` flags an output that is still settling from its start-up
 overshoot. On ORBIT the output was at 3.381 V before the step, above its band
 (3.267 V to 3.333 V), with only 10 % of a 22.8 mA load to bring it down.
 
+Proposed: the switch current limit is the first one among the datasheet facts,
+at its maximum, whatever mode the regulator runs in. In ORBIT's `vm1` report
+the limit is U15's boost limit, 5.75 A. The input (3.6 V) is above the output
+(3.3 V) there, and the datasheet's buck limit is 3.8 A (typical). The peak,
+1.73 A, is below both, so the verdict stands.
+
+Proposed: the `Start-up window` row says 1.1 × the start-up time, which is 600
+µs for U15. The window is 650 µs, because it also holds the source's 50 µs
+rise. The row should name both parts.
+
+Proposed: an I²C report calls every part whose reference starts with `U` an
+IC. U4 on the Rust board is the symbol of the board's own headers
+(`Rust_Board`), and the report counts it as an IC with a 3.3 V supply and 10
+pF.
+
 **Checks:** `backend/tests/scripts/test_review.py` (31 tests, 4 of them for
 `simulate`) failed against the code before the step, which had no report
 module, and passes after. By hand, with the real ngspice: ORBIT
@@ -497,8 +512,10 @@ that run were read by hand from the datasheets of U15 and U16 only. With
 The Rust board (`rust-board-i2c-vbus`), with no facts recorded, gave 3 RC
 reports in 2 s; the two I²C reports show the line above VDD + 0.3 V. All lint
 and test targets passed (663 backend, 70 frontend). `Manual:` not run: the
-user reads one RC report and one vendor-model report, and says whether the
-grounds convince them. Not run: the skill `review-board` in a new session with
+user reviews a board of their own design with `/review-board`, reads one RC
+report and one vendor-model report, and says whether the grounds convince
+them. The user didn't design ORBIT or the Rust board, so can't judge those
+reports (2026-12-27). Not run: the skill `review-board` in a new session with
 its new step. Copies: `grep` for `changed_files(`, `by_rail(` and
 `simulate_regulators(` found one shared function each in `service.py`, and
 `evals/app_prompts.py:227`, whose input is an eval case. `couldn't read or
@@ -514,6 +531,15 @@ on the web page too; a report said the load left out an IC when the rated
 current was used; a dropout simulation without a dropout voltage vanished, and
 is now `skipped` with the reason, on the web page too; a failed I²C
 simulation's report asked the wrong question. No review saw those fixes.
+
+**Values compared (2026-12-27):** the coding agent that built the step
+compared `vm1` of ORBIT and `sim1` of the Rust board with their sources, so
+the comparison isn't independent. The parts, values and connections match a
+netlist exported again with `kicad-cli`. The datasheet values match the
+rendered pages: U15 p. 6, U16 p. 44 and p. 47. The deck's pin order matches
+the vendor model's. The calculated values, and the times and peaks read again
+from the recorded waveforms, match the reports. No value was wrong; the last
+three `Proposed:` lines above came from the comparison.
 
 ## 7. The agent debugs from bench symptoms: later
 
