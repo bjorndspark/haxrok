@@ -227,4 +227,4 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `017-simulation-report-values.md` step 4 (the datasheet prompt).
+None.

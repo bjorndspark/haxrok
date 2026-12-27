@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-27 | 2026-12-27 | in progress | — | `015-review-from-an-agent.md` (three `Proposed:` items of its step 6 are the steps here), `016-agent-review-follow-ups.md` (the other `Proposed:` items) |
+| 2026-12-27 | 2026-12-27 | done | — | `015-review-from-an-agent.md` (three `Proposed:` items of its step 6 are the steps here), `016-agent-review-follow-ups.md` (the other `Proposed:` items) |
 
 Plan 015 step 6 gave each simulation a report that shows its grounds. The
 comparison of two reports with their sources found no wrong value, but three
@@ -15,7 +15,7 @@ that is called an IC.
 | 1 | The switch current limit follows the mode the regulator runs in | done |
 | 2 | The `Start-up window` row names the source's rise too | done |
 | 3 | An I²C report names a header as maybe a connector | done |
-| 4 | The datasheet prompt asks for each mode's switch current limit | proposed |
+| 4 | The datasheet prompt asks for each mode's switch current limit | dropped |
 
 ## 1. The switch current limit follows the mode the regulator runs in: done
 
@@ -166,7 +166,7 @@ Opus 5.6, `/code-review medium` on this step's diff) had one finding, fixed: the
 first rule hid the faults of a real IC with `exclude_from_bom`. The fix follows
 the second `Decided` line above. No review saw that fix.
 
-## 4. The datasheet prompt asks for each mode's switch current limit: proposed
+## 4. The datasheet prompt asks for each mode's switch current limit: dropped
 
 `DATASHEET_FACTS` (`backend/app/features/debug/datasheets/prompt.py`) asks for
 "current limits". The recorded reading of ORBIT's U15 kept the boost limit and
@@ -186,8 +186,42 @@ in 2 or more of its 3 runs, the real-bug cases miss more than 7 of their 12
 runs, or more than 60 issues are judged wrong (the baseline of 2026-11-14 has
 60). Otherwise the step records the sweep in `evals/README.md` and commits.
 
+Decided (2026-12-27): the sweeps run on `meta/muse-ember-1.1`, because the
+gateway no longer serves `meta/muse-spark-1.3-contributor`, the model of the
+2026-11-14 baseline. `meta/muse-ember-1.1` has no earlier sweep, so one sweep
+runs with the old prompt and one with the new prompt. The new prompt's sweep
+stops the step when, against the old prompt's sweep, a planted case that the old
+prompt finds misses its bug in 2 or more of its 3 runs, the real-bug cases miss
+more than 2 more runs, or more issues are judged wrong. These limits replace the
+limits above. The app's own `AI_CHAT_MODEL` setting stays as it is.
+
 **Check:** a test in `backend/tests/debug/datasheets/test_facts.py` that
 `DATASHEET_FACTS` asks for the limit of each mode. `make eval-score` against the
 baseline in `evals/README.md`. `Manual:` a coding agent reads U15's datasheet with
 the new prompt, and the facts hold the 3.8 A buck limit; the coding agent that
 builds the step looks.
+
+Decided (2026-12-27): dropped (user's answer). The new prompt's sweep had 72
+issues judged wrong, drafts included, against 66 with the old prompt, which is
+over the limit. Without drafts the counts are 64 and 65. The new prompt showed
+no gain either: on `meta/muse-ember-1.1` the old prompt already reads all 3 of
+U15's limits, the 3.8 A buck limit among them. `DATASHEET_FACTS` stays as it was.
+
+Decided (2026-12-27), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** the test of the prompt's text failed before the change and passed
+after; the test went out with the prompt. The two sweeps ran side by side, 57
+runs each, 0 failed. Planted cases missed 0 runs with either prompt. Real-bug
+cases missed 4 of 12 runs with the old prompt and 6 with the new prompt; the 2
+extra misses are in `lpddr5-fb-no-divider`, whose faulty part (U8) had no
+datasheet facts in either sweep. `evals/README.md` has the old prompt's sweep.
+By hand: the building session read U15's datasheet with the prompt's first
+wording, and `meta/muse-ember-1.1` read the datasheet with the final wording.
+Both readings hold the 3.8 A buck limit. Bugs found: Round 1 (`claude`, Opus
+5.6, `/code-review medium` on this step's diff, run twice) had findings on the
+prompt's first wording, all fixed before the sweep: the wording hid whether a
+limit is a peak or a valley limit, named a mode for a limit printed without one,
+let a summary table's minimum stand for the limit, and left no place for a
+part's channels. No review saw those fixes.

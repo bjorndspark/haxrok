@@ -638,6 +638,52 @@ The 3 will-fail issues are one claim about D1 and D2 of
 `samd21-breakout-no-fault`, raised in every run.
 The `judged.md` verdicts were not read by hand for this sweep.
 
+### On `meta/muse-ember-1.1`, 2026-12-27
+
+The app's prompts on `meta/muse-ember-1.1`, review mode, every case 3 times
+(`results/scorecard/meta_muse-ember-1.1/20261227T040408Z/`): 57 runs, 0 failed,
+225 issues, 15 unjudged. A review took 71–263 s. On 2026-12-27 the gateway
+answered `meta/muse-spark-1.3-contributor`, the model of the baseline, with a
+404. The sweep set `AI_CHAT_MODEL` for one process, as the `openai/gpt-6-luna`
+sweep above did.
+
+Misses, by case kind:
+
+| Cases | Runs | Bug ranked #1 | Bug ranked at all | Missed |
+|---|---|---|---|---|
+| Planted (11) | 33 | 23 | 33 | 0 |
+| Real bug (4) | 12 | 8 | 8 | 4 |
+
+The 4 misses are `artemia-fet-pinout` in all 3 runs and `lpddr5-fb-no-divider`
+in 1 of 3.
+
+Issues judged wrong, per board (drafts in brackets):
+
+| Board | Runs | Issues | Bug | Real | Wrong | Unjudged |
+|---|---|---|---|---|---|---|
+| rust-board (4 planted) | 12 | 45 | 15 | 23 (+3) | 2 | 2 |
+| orbit (4 planted) | 12 | 49 | 12 | 16 (+1) | 20 | 0 |
+| rp-micro (2 planted, 1 unmodified) | 9 | 24 | 6 | 9 | 8 | 1 |
+| `samd21-breakout-no-fault` | 3 | 14 | – | 0 | 12 | 2 |
+| `usbc-buck-no-fault` | 3 | 14 | – | 5 (+3) | 5 | 1 |
+| `usbc-buck-cin-far` | 3 | 15 | 3 | 3 (+2) | 4 | 3 |
+| `moist-sensor-no-fault` | 3 | 5 | – | 2 | 1 (+1) | 1 |
+| `furby-boot-cap` | 3 | 14 | 3 | 2 (+1) | 6 | 2 |
+| `artemia-fet-pinout` | 3 | 15 | 0 | 12 (+3) | 0 | 0 |
+| `enviro-node-usb-backfeed` | 3 | 15 | 3 | 9 (+1) | 0 | 2 |
+| `lpddr5-fb-no-divider` | 3 | 15 | 2 | 5 | 7 | 1 |
+| All | 57 | 225 | 44 | 86 (+14) | 65 (+1) | 15 |
+
+On the 4 unmodified boards (12 runs) the reviews raised 40 issues, 9 of them
+will-fail; 23 of the 40 are wrong, 1 of the 23 by a draft, and 4 are unjudged.
+The `judged.md` verdicts were not read by hand for this sweep.
+
+A second sweep at the same time
+(`results/scorecard/meta_muse-ember-1.1/20261227T040708Z/`) ran a datasheet
+prompt that asks for the switch current limit of each mode. That sweep missed 0
+planted runs and 6 real-bug runs, and had 64 (+8) issues judged wrong. Plan 017
+step 4 dropped the prompt.
+
 ## Scorecard: a coding agent
 
 `make eval-agent` (plan 015) has a coding agent review the same cases in
