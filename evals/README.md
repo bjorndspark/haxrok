@@ -592,7 +592,7 @@ docker compose exec --user $(id -u):$(id -g) -e LOG_FILE= \
   backend .venv/bin/python /evals/scorecard.py --n 3 --jobs 6
 ```
 
-The sweep ran after plan 016 steps 1 to 3 (commit `8faf065`), which changed the
+The sweep ran after plan 016 steps 1 to 3 (commit `71fd6fb`), which changed the
 evidence check. The effect of the evidence check's change on the scores was not
 measured.
 
