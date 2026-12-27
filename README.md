@@ -90,7 +90,7 @@ All model calls go to Meta's OpenAI-compatible API. Set these in `.env`:
 ```
 AI_BASE_URL=https://api.meta.ai/v1
 AI_API_KEY=<Meta API key>
-AI_CHAT_MODEL=muse-spark-1.3-contributor
+AI_CHAT_MODEL=muse-ember-1.1
 ```
 
 Any other OpenAI-compatible endpoint (a gateway such as LiteLLM or Bifrost,
@@ -159,7 +159,7 @@ each IC's SPICE model on the part's product page.
 ### How the app uses the model
 
 Every model call is a chat completion with `AI_CHAT_MODEL` (Meta's
-`muse-spark-1.3-contributor`, set in `.env`), made through
+`muse-ember-1.1`, set in `.env`), made through
 `backend/app/core/ai/chat.py`. The app asks for no other model: the image,
 TTS and STT variables aren't read by any feature, and `AI_CHAT_FALLBACKS`
 (a gateway-only option) is empty by default, so every call goes to the Meta
@@ -235,7 +235,7 @@ and token usage.
 ## Evals
 
 ```sh
-python3 -I evals/gonogo.py --model muse-spark-1.3-contributor
+python3 -I evals/gonogo.py --model muse-ember-1.1
 ```
 
 `evals/README.md` explains the cases, how to add one and how to read the
