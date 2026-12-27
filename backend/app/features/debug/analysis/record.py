@@ -174,7 +174,7 @@ def new_run_id() -> str:
     return f"{get_clock().now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
 
 
-def file_digests(files: Mapping[str, bytes]) -> list[dict[str, object]]:
+def file_digests(files: Mapping[str, bytes]) -> list[dict[str, Any]]:
     """Each file's name, size and SHA-256, in name order."""
     return [
         {"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
