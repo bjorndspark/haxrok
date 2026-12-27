@@ -102,9 +102,13 @@ def _window(rate: Ratings) -> float:
     return min(_RAMP + 1.1 * rate.startup, _WINDOW_MAX)
 
 
-def _window_said(ref: str, rate: Ratings) -> SimValue:
-    """The start-up window, and where it comes from."""
-    source, where = "datasheet", f"1.1 × the start-up time, {pages(ref, *rate.startup_pages)}"
+def _window_said(ref: str, rate: Ratings, cut: _Cut) -> SimValue:
+    """The start-up window, and where it comes from. The window holds
+    ``_RAMP`` even when ``cut`` steps its source on, which then has no rise."""
+    rise = format_seconds(_RAMP)
+    ramp = f"a fixed {rise}" if cut.stepped else f"the source's {rise} rise"
+    source = "datasheet"
+    where = f"{ramp} + 1.1 × the start-up time, {pages(ref, *rate.startup_pages)}"
     if rate.startup is None:
         source, where = "assumption", f"no start-up time among {ref}'s datasheet facts"
     elif _RAMP + 1.1 * rate.startup > _WINDOW_MAX:
@@ -378,7 +382,7 @@ def _jobs(
     rise = f"0 {vin if cut.stepped else 0:g} {_RAMP:g} {vin:g}"
     jobs: list[Job] = []
     for analysis in analyses:
-        timing = [_window_said(ref, rate)]
+        timing = [_window_said(ref, rate, cut)]
         if analysis == "startup":
             limits = base
             sources = [

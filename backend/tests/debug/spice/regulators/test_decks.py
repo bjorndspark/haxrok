@@ -84,11 +84,16 @@ def test_a_cited_switch_current_limit_sets_the_burst_limit():
     assert (job.limits.droop, job.limits.droop_label) == (1.7, "U16 supply min")
 
 
+def _row(job: Job, name: str) -> tuple[str, str, str]:
+    """The report's row called ``name``: value, source, where."""
+    assert job.grounds is not None
+    (row,) = [v for v in job.grounds.values if v.name == name]
+    return row.value, row.source, row.where
+
+
 def _switch_row(job: Job) -> tuple[str, str, str]:
     """The report's row for the switch current limit: value, source, where."""
-    assert job.grounds is not None
-    (row,) = [v for v in job.grounds.values if v.name == "Switch current limit"]
-    return row.value, row.source, row.where
+    return _row(job, "Switch current limit")
 
 
 def _at_source(volts: float, *limits: LimitFact) -> Job:
@@ -184,6 +189,16 @@ def test_a_switch_current_limit_without_a_mode_holds_in_every_mode():
     # Before a limit for another mode, and after one for the mode it runs in.
     assert _at_source(3.6, _BOOST, every).limits.switch_limit == 4.5
     assert _at_source(3.6, every, _BUCK).limits.switch_limit == 3.8
+
+
+def test_the_start_up_window_row_names_both_parts_of_the_window():
+    (job,) = _jobs()
+    # The source's 50 µs rise, then 1.1 × (224 + 321) µs.
+    assert _row(job, "Start-up window") == (
+        "650 µs",
+        "datasheet",
+        "the source's 50 µs rise + 1.1 × the start-up time, U15's datasheet, p. 1",
+    )
 
 
 def test_load_step_and_dropout_decks():
@@ -348,6 +363,8 @@ def test_a_mux_that_starts_only_from_a_step_steps_the_chains_source():
         ) in job.limits.setup
     nominal = next(j for j in got if j.corner == "nominal")
     assert "Vsrc src 0 PWL(0 3.6 5e-05 3.6)" in nominal.deck.splitlines()
+    # A stepped source has no rise, though the window keeps its 50 µs.
+    assert _row(nominal, "Start-up window")[2].startswith("a fixed 50 µs + 1.1 × the start-up time")
     # Behind the bench supply's limit: ramped, and the mux an ideal switch.
     bench = next(j for j in got if j.corner == "bench")
     assert "Vsrc sup 0 PWL(0 0 5e-05 3.6)" in bench.deck.splitlines()

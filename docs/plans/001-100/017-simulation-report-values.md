@@ -13,7 +13,7 @@ that is called an IC.
 | Step | What | |
 |---|---|---|
 | 1 | The switch current limit follows the mode the regulator runs in | done |
-| 2 | The `Start-up window` row names the source's rise too | proposed |
+| 2 | The `Start-up window` row names the source's rise too | done |
 | 3 | An I²C report no longer calls a header an IC | proposed |
 | 4 | The datasheet prompt asks for each mode's switch current limit | proposed |
 
@@ -85,7 +85,7 @@ operation", "buck-mode" and "step-down" weren't read as modes; "buck and
 buck-boost" lost `buck-boost`; a valley limit could replace the peak limit. No
 review saw those fixes.
 
-## 2. The `Start-up window` row names the source's rise too: proposed
+## 2. The `Start-up window` row names the source's rise too: done
 
 The row says 1.1 × the start-up time, which is 600 µs for U15. The window is
 650 µs, because the window also holds the source's 50 µs rise (`_RAMP`).
@@ -94,6 +94,23 @@ The row says 1.1 × the start-up time, which is 600 µs for U15. The window is
 
 **Check:** a test in `backend/tests/debug/spice/regulators/test_decks.py` for the
 row's text.
+
+Decided (2026-12-27), default taken in loop: when a mux's model needs its source
+stepped on at 0 s, the source has no rise, but the window keeps the 50 µs. The
+row then says "a fixed 50 µs + 1.1 × the start-up time".
+
+Decided (2026-12-27), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** a new test for the row's text and a new assertion for a stepped
+source, both in `backend/tests/debug/spice/regulators/test_decks.py`, failed
+before the change and pass after. All lint and test targets passed (689 backend,
+70 frontend). Copies: `grep` for `format_seconds(_RAMP)` found `grounds.py:56`,
+the `Source's rise` row, which words the rise differently. Names: `grep` for
+`def _row` in `backend/tests` found `test_decks.py:87` only, the new test helper.
+Bugs found: none. Round 1 (`claude`, Opus 5.6, `/code-review medium` on this
+step's diff) had no findings.
 
 ## 3. An I²C report no longer calls a header an IC: proposed
 
