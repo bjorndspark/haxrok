@@ -89,6 +89,12 @@ Decided (2026-12-27): the prompt changes, in its own step. The model then reads
 every datasheet again on its next use, because the cache key holds the prompt,
 and the step runs `make eval-score`.
 
+Decided (2026-12-27): a clear drop in the `make eval-score` sweep stops the step
+before its commit. A clear drop is any of these: one planted case misses its bug
+in 2 or more of its 3 runs, the real-bug cases miss more than 7 of their 12
+runs, or more than 60 issues are judged wrong (the baseline of 2026-11-14 has
+60). Otherwise the step records the sweep in `evals/README.md` and commits.
+
 **Check:** a test in `backend/tests/debug/datasheets/test_facts.py` that
 `DATASHEET_FACTS` asks for the limit of each mode. `make eval-score` against the
 baseline in `evals/README.md`. `Manual:` a coding agent reads U15's datasheet with
