@@ -4,7 +4,7 @@ datasheet facts."""
 import pytest
 
 from app.features.debug.datasheets.facts import DatasheetReading
-from app.features.debug.datasheets.regulator import ratings, supply_range
+from app.features.debug.datasheets.regulator import SwitchLimit, ratings, supply_range
 from app.features.debug.schemas import LimitFact
 from tests.debug.spice.regulators.fakes import _fact, _tps_facts
 
@@ -38,9 +38,54 @@ def test_ratings_read_a_switch_current_limit_not_an_output_limit():
             _fact("Switch current limit", 3.5, 4.0, 4.5, "A"),
         ]
     )
-    assert (rate.switch_limit, rate.switch_page) == (4.5, 1)  # the most it lets through
-    assert ratings([_fact("Output current limit", None, 3, None, "A")]).switch_limit is None
-    assert ratings([_fact("Peak current limit", None, 1800, None, "mA")]).switch_limit == 1.8
+    assert rate.switch_limits == (SwitchLimit(4.5, frozenset(), 1),)  # the most it lets through
+    assert ratings([_fact("Output current limit", None, 3, None, "A")]).switch_limits == ()
+    (peak,) = ratings([_fact("Peak current limit", None, 1800, None, "mA")]).switch_limits
+    assert peak.amps == 1.8
+
+
+@pytest.mark.parametrize(
+    ("parameter", "conditions", "modes"),
+    [
+        ("Peak current limit, boost mode", "VIN >= 2.5 V", {"boost"}),
+        ("Buck switch current limit", "", {"buck"}),
+        ("ILIM_BUCK", "", {"buck"}),
+        ("Switch current limit, step-down mode", "", {"buck"}),
+        ("Switch current limit, buck-boost mode", "", {"buck-boost"}),
+        ("Switch current limit (buck/boost)", "", {"buck-boost"}),
+        ("Switch current limit, buck and buck-boost mode", "", {"buck", "buck-boost"}),
+        ("Peak current limit", "boost mode, VIN = 3 V", {"boost"}),
+        ("Peak current limit", "boost operation", {"boost"}),
+        ("Peak current limit", "buck-mode", {"buck"}),
+        ("Peak current limit", "mode: buck", {"buck"}),
+        ("Peak current limit", "buck-boost mode", {"buck-boost"}),
+        ("Peak current limit", "boost capacitor charged", set()),  # not a mode
+        ("Switch current limit, buck and boost", "", set()),  # one limit for both
+        ("Peak current limit", "buck and boost mode", set()),
+        ("Switch current limit", "", set()),
+        # The converter's kind, then the mode.
+        ("Buck-boost switch current limit, boost mode", "", {"boost"}),
+        ("Buck-boost peak current limit", "buck mode", {"buck"}),
+    ],
+)
+def test_a_switch_current_limit_keeps_the_modes_its_fact_names(
+    parameter: str, conditions: str, modes: set[str]
+):
+    (limit,) = ratings([_fact(parameter, None, 4, None, "A", conditions)]).switch_limits
+    assert limit.modes == modes
+
+
+def test_a_valley_or_negative_limit_doesnt_stand_in_for_a_peak_limit():
+    peak = _fact("Peak current limit", None, 4.5, None, "A")
+    valley = _fact("Valley current limit, buck mode", None, 3, None, "A")
+    negative = _fact("Negative inductor current limit, buck mode", None, 1, None, "A")
+    assert [x.amps for x in ratings([valley, negative, peak]).switch_limits] == [4.5]
+    assert [x.amps for x in ratings([valley, negative]).switch_limits] == [3]
+
+
+def test_a_time_isnt_a_switch_current_limit():
+    rate = ratings([_fact("Peak current limit ramp time", None, 224, None, "µs")])
+    assert rate.switch_limits == () and rate.startup == pytest.approx(224e-6)
 
 
 def test_supply_range_is_the_widest_that_holds_the_rail():

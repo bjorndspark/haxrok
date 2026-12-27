@@ -22,11 +22,11 @@ in every deck (MAX and MIN). A model with a switch-node pin gets the
 switching solver settings (gear, relaxed tolerances, ``uic``).
 
 The limits come from the datasheet facts (``facts.DatasheetReading.limits``):
-the regulator's rated current, accuracy (±5 % without one), start-up time,
-dropout and typical input; the downstream ICs' supply range (nominal ±10 %
-without one). A regulator that can't be set up this way (no rated current,
-a model pin with no board pin, an enable driven by another IC) yields a
-``Skip`` that says why.
+the regulator's rated current, switch current limit (the one of the mode it
+runs in), accuracy (±5 % without one), start-up time, dropout and typical
+input; the downstream ICs' supply range (nominal ±10 % without one). A
+regulator that can't be set up this way (no rated current, a model pin with
+no board pin, an enable driven by another IC) yields a ``Skip`` that says why.
 
 Start-up runs at corners (plan 006 step 4): the source's nominal, then
 nominal from a current-limited bench supply (``BENCH_CURRENT_LIMIT_A``,
@@ -36,6 +36,7 @@ run, named in its title and setup sentence; load step and dropout run at
 nominal only.
 """
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
@@ -43,7 +44,13 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.features.debug.circuit.values import format_seconds
 from app.features.debug.datasheets.facts import DatasheetReading
-from app.features.debug.datasheets.regulator import Ratings, ratings, supply_range
+from app.features.debug.datasheets.regulator import (
+    Ratings,
+    RegulatorMode,
+    SwitchLimit,
+    ratings,
+    supply_range,
+)
 from app.features.debug.kicad.design import Design
 from app.features.debug.schemas import PowerTree, SimAnalysis, SimValue, SpiceModelStatus
 from app.features.debug.spice.convert import ModelFiles
@@ -59,6 +66,7 @@ from app.features.debug.spice.regulators.types import (
     Job,
     Limits,
     Mux,
+    Origin,
     Skip,
     Supply,
     _Cut,
@@ -112,6 +120,61 @@ def _window_said(ref: str, rate: Ratings) -> SimValue:
             "source": source,
             "where": where,
         }
+    )
+
+
+def _running_mode(vin: float, vout: float) -> tuple[RegulatorMode, str]:
+    """The mode a regulator runs in from ``vin``, and how ``vin`` compares
+    with ``vout``, said."""
+    if math.isclose(vin, vout):
+        return "buck-boost", "equal to"
+    return ("buck", "above") if vin > vout else ("boost", "below")
+
+
+def _switch_limit(
+    ref: str, rate: Ratings, cut: _Cut, falls: bool = False
+) -> tuple[float, str, Origin]:
+    """The most current a switch pin may carry in ``cut``, its label, and
+    where it comes from: the limit of the mode the regulator runs in, else
+    one whose fact names no mode, else another mode's (an assumption). When
+    the input ``falls`` from above the output to below it during the run, the
+    regulator goes through every mode, and the highest limit counts. With no
+    limit among the facts, ``_UNCITED_SWITCH`` times the rated current."""
+    if not rate.switch_limits:
+        rated = rate.current if rate.current is not None else cut.current
+        what = "rated" if rate.current is not None else "load's"
+        label = f"{_UNCITED_SWITCH:g}× the {what} {rated:g} A, not cited"
+        return _UNCITED_SWITCH * rated, label, ("assumption", label)
+    mode, compared = _running_mode(cut.vin, cut.vout)
+
+    def rank(x: SwitchLimit) -> int:
+        return 0 if mode in x.modes else 1 if not x.modes else 2
+
+    # min() and max() keep the facts' order among limits that rank the same.
+    limit = min(rate.switch_limits, key=rank)
+    highest = max(rate.switch_limits, key=lambda x: x.amps)
+    crossed = falls and mode != "boost" and highest.amps > limit.amps
+    if crossed:
+        limit = highest
+    where = pages(ref, limit.page)
+    named = " and ".join(sorted(limit.modes))
+    label = f"the {named + ' ' if named else ''}switch current limit, p. {limit.page}"
+    volts = f"the source ({_v(cut.vin)}) is {compared} the output ({_v(cut.vout)})"
+    if crossed:
+        why = f"the highest limit, as {volts} and the input can fall below the output in this run"
+        return limit.amps, label, ("datasheet", f"{where}: {named + ', ' if named else ''}{why}")
+    if not limit.modes:
+        return limit.amps, label, ("datasheet", where)
+    if mode in limit.modes:
+        return limit.amps, label, ("datasheet", f"{where}: the {named} limit, as {volts}")
+    return (
+        limit.amps,
+        f"{label}; no {mode} limit among the datasheet facts",
+        (
+            "assumption",
+            f"{where}, gives the {named} limit; no {mode} limit among {ref}'s "
+            f"datasheet facts, and {volts}",
+        ),
     )
 
 
@@ -279,14 +342,13 @@ def _jobs(
     droop = supply.droop
     window = _window(rate)
     probes = ("out", "vin", *(["rst"] if cut.reset else []), *([cut.pg[0]] if cut.pg else []))
-    if rate.switch_limit is not None:
-        page = f", p. {rate.switch_page}" if rate.switch_page else ""
-        limit, limit_label = rate.switch_limit, f"the switch current limit{page}"
-    else:
-        rated = rate.current if rate.current is not None else current
-        what = "rated" if rate.current is not None else "load's"
-        limit = _UNCITED_SWITCH * rated
-        limit_label = f"{_UNCITED_SWITCH:g}× the {what} {rated:g} A, not cited"
+    limit, limit_label, limit_from = _switch_limit(
+        # A bench supply at its current limit lets the input sag.
+        ref,
+        rate,
+        cut,
+        falls=corner.limit is not None,
+    )
     base = Limits(
         ref,
         vout,
@@ -306,6 +368,7 @@ def _jobs(
         switches=cut.switches,
         switch_limit=limit,
         switch_label=limit_label,
+        switch_from=limit_from,
         pg=cut.pg[1] if cut.pg else None,
         setup=cut.setup,
     )
@@ -346,7 +409,16 @@ def _jobs(
                 continue
             t1 = window
             vend = vout * (1 - rate.accuracy) * 0.9
-            limits = replace(base, t_event=t1, stop=t1 + _SWEEP, vin_end=vend)
+            limit, limit_label, limit_from = _switch_limit(ref, rate, cut, falls=True)
+            limits = replace(
+                base,
+                t_event=t1,
+                stop=t1 + _SWEEP,
+                vin_end=vend,
+                switch_limit=limit,
+                switch_label=limit_label,
+                switch_from=limit_from,
+            )
             sources = [
                 *_source(f"{rise} {t1:g} {vin:g} {t1 + _SWEEP:g} {vend:g}", src),
                 f"Rload out 0 {vout / current:g}",

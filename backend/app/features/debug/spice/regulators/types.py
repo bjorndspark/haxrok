@@ -78,6 +78,7 @@ class Limits:
     switches: tuple[Switch, ...] = ()  # the switch-node pins with an ammeter
     switch_limit: float = 0.0  # a burst into a switch pin above this is flagged
     switch_label: str = ""
+    switch_from: Origin = ("unknown", "")  # for the report (``grounds``)
     pg: str | None = None  # the power-good pin probed, "U5.11 (PG)"
     setup: str = ""  # the source, the parts between, and the load, said
 

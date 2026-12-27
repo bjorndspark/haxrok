@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from app.features.debug.datasheets.facts import DatasheetReading
 from app.features.debug.schemas import LimitFact, SimRamp
@@ -19,6 +19,27 @@ _CURRENT = re.compile(r"(output|load)\s+current|^I_?OUT\b|^IO\b", re.IGNORECASE)
 _NOT_RATED = re.compile(r"sink|sourc|limit|short|leak|quiescent|shut|switch|protect", re.IGNORECASE)
 _SWITCH_LIMIT = re.compile(
     r"(switch|inductor|peak|valley)\s+current\s+limit|current\s+limit.*switch|^I_?LIM",
+    re.IGNORECASE,
+)
+_NOT_PEAK = re.compile(r"negative|reverse", re.IGNORECASE)
+_VALLEY = re.compile(r"valley", re.IGNORECASE)
+# The modes a switch current limit is for, once "step-down" and "step-up" read
+# "buck" and "boost". "_" counts as a word's end ("ILIM_BUCK").
+_STEP_DOWN = re.compile(r"step[\s-]?down", re.IGNORECASE)
+_STEP_UP = re.compile(r"step[\s-]?up", re.IGNORECASE)
+_BUCK_BOOST = re.compile(r"(?<![a-z])buck[\s/–-]*boost(?![a-z])", re.IGNORECASE)
+_ONE_MODE = re.compile(r"(?<![a-z])(buck|boost)(?![a-z])", re.IGNORECASE)
+# "buck-boost" joined to another mode is a mode too, not the converter's kind.
+_JOINED = re.compile(
+    r"(?<![a-z])(buck|boost)(\s+mode)?\s*(and|or|&|/)\s*buck[\s/–-]*boost(?![a-z])"
+    r"|(?<![a-z])buck[\s/–-]*boost(\s+mode)?\s*(and|or|&|/)\s*(buck|boost)(?![a-z])",
+    re.IGNORECASE,
+)
+# Conditions name other things too ("boost capacitor"), so there "mode" or
+# "operation" stands beside the name.
+_MODE_CONDITION = re.compile(
+    r"(?<![a-z])(buck|boost)([\s,/&–-]|and|or|buck|boost)*[\s-]+(modes?|operation)\b"
+    r"|\bmode\s*[:=]\s*(buck|boost)([\s/–-]*boost)?(?![a-z])",
     re.IGNORECASE,
 )
 _ACCURACY = re.compile(r"(output|feedback)\s+voltage.*(accura|toleran)", re.IGNORECASE)
@@ -41,14 +62,26 @@ _NOT_SUPPLY = re.compile(
 _SCALE = {"": 1.0, "M": 1e-3, "U": 1e-6, "N": 1e-9}
 
 
+RegulatorMode = Literal["buck", "boost", "buck-boost"]
+"""How a switching regulator runs: its input above, below or near its output."""
+
+
+class SwitchLimit(NamedTuple):
+    """A switch current limit, A, the modes its fact names (none: every
+    mode), and the datasheet page it's on."""
+
+    amps: float
+    modes: frozenset[RegulatorMode]
+    page: int
+
+
 @dataclass(frozen=True)
 class Ratings:
     """A regulator's numbers from its datasheet facts (SI units)."""
 
     current: float | None = None  # rated output current, A
     current_page: int | None = None  # the datasheet page it's on
-    switch_limit: float | None = None  # switch current limit, A
-    switch_page: int | None = None
+    switch_limits: tuple[SwitchLimit, ...] = ()  # as the facts list them
     accuracy: float = _DEFAULT_ACCURACY  # output accuracy, as a fraction
     accuracy_cited: bool = False
     accuracy_page: int | None = None
@@ -69,13 +102,44 @@ def scaled(value: float | None, unit: str, kind: str) -> float | None:
     return None if scale is None else value * scale
 
 
+def _named_modes(lim: LimitFact) -> frozenset[RegulatorMode]:
+    """The modes a switch current limit's fact names, in its parameter, else
+    in its conditions; empty when it names none, or both buck and boost. A
+    "buck-boost" that isn't joined to another mode is the converter's kind
+    when the fact names buck or boost somewhere."""
+    texts = [
+        _STEP_UP.sub("boost", _STEP_DOWN.sub("buck", t)) for t in (lim.parameter, lim.conditions)
+    ]
+    texts[1] = " ".join(m.group(0) for m in _MODE_CONDITION.finditer(texts[1]))
+    for text in texts:
+        alone = {m.group(1).lower() for m in _ONE_MODE.finditer(_BUCK_BOOST.sub(" ", text))}
+        if len(alone) > 1:
+            return frozenset()
+        if alone:
+            named: set[RegulatorMode] = {"buck" if "buck" in alone else "boost"}
+            if _JOINED.search(text):
+                named.add("buck-boost")
+            return frozenset(named)
+    return frozenset({"buck-boost"} if any(_BUCK_BOOST.search(t) for t in texts) else ())
+
+
+def _read_switch_limit(lim: LimitFact) -> SwitchLimit | None:
+    """The switch current limit ``lim`` gives, or None when it's another fact."""
+    if not _SWITCH_LIMIT.search(lim.parameter) or _NOT_PEAK.search(lim.parameter):
+        return None
+    # the highest the part lets through: max, else typ, else min
+    got = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
+    amps = scaled(got, lim.unit, "A")
+    return SwitchLimit(amps, _named_modes(lim), lim.page) if amps is not None and amps > 0 else None
+
+
 def ratings(limits: Sequence[LimitFact]) -> Ratings:
-    """The regulator's rated current, accuracy, dropout, start-up time and
-    typical input, as its datasheet facts give them."""
+    """The regulator's rated current, switch current limits, accuracy, dropout,
+    start-up time and typical input, as its datasheet facts give them."""
     current = None
     current_page = None
-    switch_limit = None
-    switch_page = None
+    switch_limits: list[SwitchLimit] = []
+    valley_limits: list[SwitchLimit] = []
     accuracy = None
     dropout = None
     startup = 0.0
@@ -97,11 +161,8 @@ def ratings(limits: Sequence[LimitFact]) -> Ratings:
             rated = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
             current = scaled(rated, lim.unit, "A")
             current_page = lim.page
-        elif switch_limit is None and _SWITCH_LIMIT.search(p):
-            # the highest the part lets through: max, else typ, else min
-            got = next((b for b in (lim.max, lim.typ, lim.min) if b is not None), None)
-            switch_limit = scaled(got, lim.unit, "A")
-            switch_page = lim.page if switch_limit else None
+        elif (switch_limit := _read_switch_limit(lim)) is not None:
+            (valley_limits if _VALLEY.search(p) else switch_limits).append(switch_limit)
         elif accuracy is None and _ACCURACY.search(p) and lim.unit.strip() == "%":
             bounds = [abs(b) for b in (lim.min, lim.max) if b is not None]
             accuracy = max(bounds) / 100 if bounds else None
@@ -124,8 +185,9 @@ def ratings(limits: Sequence[LimitFact]) -> Ratings:
     return Ratings(
         current=current if current and current > 0 else None,
         current_page=current_page if current and current > 0 else None,
-        switch_limit=switch_limit if switch_limit and switch_limit > 0 else None,
-        switch_page=switch_page if switch_limit and switch_limit > 0 else None,
+        # A run's peak is above a valley limit in normal running, so a
+        # valley limit counts only when the facts give no other.
+        switch_limits=tuple(switch_limits or valley_limits),
         accuracy=accuracy or _DEFAULT_ACCURACY,
         accuracy_cited=accuracy is not None,
         accuracy_page=accuracy_page if accuracy is not None else None,

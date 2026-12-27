@@ -98,13 +98,12 @@ def grounds(
     elif analysis == "load_step":
         values.append(_limit("Floor for the output", supply.droop, supply.droop_from))
     if cut.switches:
-        cited = rate.switch_limit is not None
         values.append(
             SimValue(
                 name="Switch current limit",
                 value=f"{limits.switch_limit:g} A",
-                source="datasheet" if cited else "assumption",
-                where=pages(ref, rate.switch_page) if cited else limits.switch_label,
+                source=limits.switch_from[0],
+                where=limits.switch_from[1],
             )
         )
     values += [*cut.load, *timing, *parts]

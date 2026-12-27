@@ -2,7 +2,7 @@
 
 | Date | Updated | Status | Tracking | Related |
 |---|---|---|---|---|
-| 2026-12-27 | 2026-12-27 | proposed | — | `015-review-from-an-agent.md` (three `Proposed:` items of its step 6 are the steps here), `016-agent-review-follow-ups.md` (the other `Proposed:` items) |
+| 2026-12-27 | 2026-12-27 | in progress | — | `015-review-from-an-agent.md` (three `Proposed:` items of its step 6 are the steps here), `016-agent-review-follow-ups.md` (the other `Proposed:` items) |
 
 Plan 015 step 6 gave each simulation a report that shows its grounds. The
 comparison of two reports with their sources found no wrong value, but three
@@ -12,12 +12,12 @@ that is called an IC.
 
 | Step | What | |
 |---|---|---|
-| 1 | The switch current limit follows the mode the regulator runs in | proposed |
+| 1 | The switch current limit follows the mode the regulator runs in | done |
 | 2 | The `Start-up window` row names the source's rise too | proposed |
 | 3 | An I²C report no longer calls a header an IC | proposed |
 | 4 | The datasheet prompt asks for each mode's switch current limit | proposed |
 
-## 1. The switch current limit follows the mode the regulator runs in: proposed
+## 1. The switch current limit follows the mode the regulator runs in: done
 
 `ratings` (`backend/app/features/debug/datasheets/regulator.py`) takes the first
 switch current limit among the datasheet facts. On ORBIT the limit is U15's
@@ -43,6 +43,47 @@ because U15's facts give no rated current.
 **Check:** a test in `backend/tests/debug/spice/regulators/test_decks.py`: with a
 boost limit and a buck limit among the facts, a 3.6 V source gets the buck limit
 and a 3.0 V source gets the boost limit.
+
+Decided (2026-12-27), default taken in loop: when the input can fall from above
+the output to below it during a run, the regulator goes through every mode, and
+the highest limit in the facts counts. The dropout sweep and the bench supply's
+start-up are such runs. The buck limit there would flag a boost current that is
+within the boost limit.
+
+Decided (2026-12-27), default taken in loop: a valley limit counts only when the
+facts give no other switch current limit, and a negative or reverse limit never
+counts, because the report compares the limit with the run's peak. When a peak
+limit is there too, a report can say that a mode's limit is missing although the
+facts hold a valley limit for that mode.
+
+Decided (2026-12-27), default taken in loop: a limit whose fact names both buck
+and boost holds in every mode. A limit whose fact names no mode is cited as
+before, without a mode or voltages in the row.
+
+Decided (2026-12-27), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Checks:** 4 new tests in
+`backend/tests/debug/spice/regulators/test_decks.py` failed before the change
+and pass after, the buck limit at 3.6 V and the boost limit at 3.0 V among them.
+All lint and test targets passed (688 backend, 70 frontend). By hand, with the
+real ngspice: ORBIT (`orbit-boot0-high`) with the recorded facts of U15 and U16
+gave 4 reports, all passed. The nominal, bench and max reports mark 5.75 A as an
+assumption and say that the buck limit is missing. The min report (3.0 V) cites
+the boost limit. The ORBIT run came before Round 1's fixes. Copies: `grep` for
+`(lim.max, lim.typ, lim.min)` found `regulator.py` twice, for the rated current
+and the switch current limit, as before the step. Names: `grep` for `Mode = `
+found `schemas/vocabulary.py:18` (debug or review), so the new type is
+`RegulatorMode`; `switch_page` has no use left. Bugs found: Names: the new type
+was called `Mode` at first. The rest: "buck and boost mode" in a fact's
+conditions was read as boost. Round 1 (`claude`, Opus 5.6, `/code-review medium`
+on this step's diff) had six findings, all fixed: the dropout sweep and the
+bench supply were held to the buck limit while the regulator boosts; a mode in
+the conditions was missed beside "buck-boost" in the parameter; "boost
+operation", "buck-mode" and "step-down" weren't read as modes; "buck and
+buck-boost" lost `buck-boost`; a valley limit could replace the peak limit. No
+review saw those fixes.
 
 ## 2. The `Start-up window` row names the source's rise too: proposed
 

@@ -8,8 +8,9 @@ import pytest
 
 from app.core.config import settings
 from app.features.debug.kicad.design import Design, Node, Part
+from app.features.debug.schemas import LimitFact
 from app.features.debug.spice.regulators.decks import _FOR_TIME, _LINEAR_OPTIONS, _because, plan
-from app.features.debug.spice.regulators.types import _SWITCHING_OPTIONS, Mux, Skip
+from app.features.debug.spice.regulators.types import _SWITCHING_OPTIONS, Job, Mux, Skip
 from tests.debug.spice.regulators.fakes import (
     ORBIT_SETUP,
     TPS_LIB,
@@ -81,6 +82,108 @@ def test_a_cited_switch_current_limit_sets_the_burst_limit():
     assert job.limits.lo == pytest.approx(3.267) and job.limits.hi == pytest.approx(3.333)
     assert (job.limits.over, job.limits.over_label) == (3.6, "U16 supply max")
     assert (job.limits.droop, job.limits.droop_label) == (1.7, "U16 supply min")
+
+
+def _switch_row(job: Job) -> tuple[str, str, str]:
+    """The report's row for the switch current limit: value, source, where."""
+    assert job.grounds is not None
+    (row,) = [v for v in job.grounds.values if v.name == "Switch current limit"]
+    return row.value, row.source, row.where
+
+
+def _at_source(volts: float, *limits: LimitFact) -> Job:
+    """The start-up run from a ``volts`` source, with ``limits`` among U15's facts."""
+    got = plan(
+        _muxed(),
+        _status(),
+        _files(),
+        _reading(U15=[*_tps_facts(), *limits]),
+        ["startup"],
+        _muxed_tree(battery=(volts, volts), battery_override=True),
+    )
+    assert isinstance(got, list), got
+    return next(j for j in got if j.corner == "nominal")
+
+
+_BOOST = _fact("Peak current limit, boost mode", 4, 5, 5.75, "A")
+_BUCK = _fact("Peak current limit, buck mode", None, 3.8, None, "A")
+
+
+def test_the_switch_current_limit_is_the_one_of_the_mode_the_regulator_runs_in():
+    buck = _at_source(3.6, _BOOST, _BUCK)
+    assert buck.limits.switch_limit == 3.8
+    assert buck.limits.switch_label == "the buck switch current limit, p. 1"
+    assert _switch_row(buck) == (
+        "3.8 A",
+        "datasheet",
+        "U15's datasheet, p. 1: the buck limit, as the source (3.600 V) is above "
+        "the output (3.300 V)",
+    )
+    boost = _at_source(3.0, _BOOST, _BUCK)
+    assert boost.limits.switch_limit == 5.75
+    assert _switch_row(boost)[2] == (
+        "U15's datasheet, p. 1: the boost limit, as the source (3.000 V) is below "
+        "the output (3.300 V)"
+    )
+
+
+def test_each_corner_takes_the_limit_of_its_own_source_voltage():
+    got = plan(
+        _muxed(),
+        _status(),
+        _files(),
+        _reading(U15=[*_tps_facts(), _BOOST, _BUCK]),
+        ["startup"],
+        _muxed_tree(),  # 3.0 V to 4.2 V
+    )
+    assert isinstance(got, list)
+    assert {j.corner: j.limits.switch_limit for j in got} == {
+        "nominal": 3.8,
+        "bench": 5.75,  # its input can sag below the output
+        "min": 5.75,
+        "max": 3.8,
+    }
+
+
+def test_a_dropout_sweep_takes_the_highest_limit_of_the_modes_it_goes_through():
+    limits = {"U15": [*_tps_facts(dropout=True), _BUCK, _BOOST]}
+    startup, dropout = _jobs(("startup", "dropout"), **limits)
+    assert startup.limits.switch_limit == 3.8
+    assert dropout.limits.switch_limit == 5.75
+    assert dropout.limits.switch_label == "the boost switch current limit, p. 1"
+    assert _switch_row(dropout) == (
+        "5.75 A",
+        "datasheet",
+        "U15's datasheet, p. 1: boost, the highest limit, as the source (3.600 V) is above the "
+        "output (3.300 V) and the input can fall below the output in this run",
+    )
+
+
+def test_a_switch_current_limit_of_another_mode_only_is_an_assumption():
+    job = _at_source(3.6, _BOOST)
+    assert job.limits.switch_limit == 5.75
+    assert job.limits.switch_label == (
+        "the boost switch current limit, p. 1; no buck limit among the datasheet facts"
+    )
+    assert _switch_row(job) == (
+        "5.75 A",
+        "assumption",
+        "U15's datasheet, p. 1, gives the boost limit; no buck limit among U15's datasheet "
+        "facts, and the source (3.600 V) is above the output (3.300 V)",
+    )
+    equal = _at_source(3.3, _BOOST, _BUCK)
+    assert "no buck-boost limit" in equal.limits.switch_label
+    assert _switch_row(equal)[2].endswith("the source (3.300 V) is equal to the output (3.300 V)")
+
+
+def test_a_switch_current_limit_without_a_mode_holds_in_every_mode():
+    every = _fact("Switch current limit", None, 4.0, 4.5, "A")
+    for volts in (3.0, 3.3, 3.6):
+        job = _at_source(volts, every)
+        assert _switch_row(job) == ("4.5 A", "datasheet", "U15's datasheet, p. 1")
+    # Before a limit for another mode, and after one for the mode it runs in.
+    assert _at_source(3.6, _BOOST, every).limits.switch_limit == 4.5
+    assert _at_source(3.6, every, _BUCK).limits.switch_limit == 3.8
 
 
 def test_load_step_and_dropout_decks():

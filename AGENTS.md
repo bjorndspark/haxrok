@@ -227,5 +227,5 @@ Settings for the `/step` workflow (one plan step per session).
 
 ### Current work
 
-1. `017-simulation-report-values.md` steps 1–4 (the switch current limit's mode,
-   the start-up window row, headers in I²C reports, the datasheet prompt).
+1. `017-simulation-report-values.md` steps 2–4 (the start-up window row, headers
+   in I²C reports, the datasheet prompt).
