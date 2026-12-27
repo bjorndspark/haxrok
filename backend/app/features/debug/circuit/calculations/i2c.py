@@ -38,14 +38,36 @@ def _i2c_line(design: Design, net: str) -> str | None:
     return None
 
 
+def _maybe_connector(design: Design, ref: str) -> bool:
+    """A U or IC part the schematic leaves out of the bill of materials: the
+    symbol of the board's own headers, or a real IC bought separately. Its
+    pins look the same either way, so it's checked as an IC and named as
+    maybe a connector."""
+    part = design.parts.get(ref)
+    return _head(ref) in {"U", "IC"} and part is not None and part.exclude_from_bom
+
+
+def _named(design: Design, ref: str) -> str:
+    """How the calculation and the report name a part on the line."""
+    note = " (excluded from the BOM, maybe a connector)" if _maybe_connector(design, ref) else ""
+    return f"{ref}{note}"
+
+
 def _i2c(design: Design, net: str, line: str) -> Calculation | None:
     ics = _ic_nodes(design, net)
     if not ics:
         return None
     ups = [r for r in _resistors(design, net) if not is_ground(r.other) and r.value > 0]
     ic_pins = [n.pin_ref for n in ics]
+    ic = next((n.ref for n in ics if not _maybe_connector(design, n.ref)), ics[0].ref)
     if not ups:
-        connectors = sorted({n.ref for n in design.nets[net] if _head(n.ref) in {"J", "P", "CN"}})
+        connectors = sorted(
+            {
+                _named(design, n.ref)
+                for n in design.nets[net]
+                if _head(n.ref) in {"J", "P", "CN"} or _maybe_connector(design, n.ref)
+            }
+        )
         where = (
             f" unless a module on {', '.join(connectors)} provides one"
             if connectors
@@ -54,7 +76,7 @@ def _i2c(design: Design, net: str, line: str) -> Calculation | None:
         return Calculation(
             id="",
             kind="i2c_pullup",
-            ic=ics[0].ref,
+            ic=ic,
             pins=ic_pins,
             value=None,
             unit="Ω",
@@ -77,7 +99,9 @@ def _i2c(design: Design, net: str, line: str) -> Calculation | None:
     supplies = [(ref, s) for ref in refs if (s := _supply(design, ref))]
     over = [(ref, s) for ref, s in supplies if pull_v is not None and pull_v > s[1] + 0.3]
     if over:
-        listed = ", ".join(f"{ref} (supply {rail}, {v:g} V)" for ref, (rail, v) in over)
+        listed = ", ".join(
+            f"{_named(design, ref)} (supply {rail}, {v:g} V)" for ref, (rail, v) in over
+        )
         text += (
             f" That rail is {pull_v:g} V, above the supply of {listed}, so the line idles at "
             f"{pull_v:g} V on pins powered from a lower rail."
@@ -85,7 +109,7 @@ def _i2c(design: Design, net: str, line: str) -> Calculation | None:
     return Calculation(
         id="",
         kind="i2c_pullup",
-        ic=ics[0].ref,
+        ic=ic,
         pins=[*ic_pins, *_pins_of(*ups)],
         value=round(combined),
         unit="Ω",
@@ -95,8 +119,9 @@ def _i2c(design: Design, net: str, line: str) -> Calculation | None:
     )
 
 
-# I²C spec (UM10204, table 10): at most 10 pF per device pin. Wiring adds
-# some; 10 pF is a short-trace guess. Only the simulation uses it.
+# I²C spec (UM10204, table 10): at most 10 pF per device pin. A connector's
+# pin is taken to add the same. Wiring adds some; 10 pF is a short-trace
+# guess. Only the simulation uses it.
 _PIN_PF = 10.0
 _TRACE_PF = 10.0
 
@@ -104,15 +129,16 @@ _TRACE_PF = 10.0
 @dataclass(frozen=True)
 class I2cLine:
     """The RC a flagged I²C line rises through, for ``spice/rc.py``. The bus
-    capacitance is an estimate (10 pF per device pin + 10 pF of trace); the
-    netlist doesn't carry it."""
+    capacitance is an estimate (10 pF per IC or connector pin + 10 pF of
+    trace); the netlist doesn't carry it."""
 
     net: str
     r_ohm: float
     v_pull: float
-    v_supply: float  # the lowest supply of an IC on the line
+    v_supply: float  # the lowest supply of a part on the line
     c_farad: float
     r_ref: str | None = None  # the pull-up, when there is just one
+    supplied: str = ""  # the parts with that supply, as the report names them
 
 
 def i2c_line(design: Design, calc: Calculation) -> I2cLine | None:
@@ -125,12 +151,13 @@ def i2c_line(design: Design, calc: Calculation) -> I2cLine | None:
         return None
     ups = [r for r in _resistors(design, net) if not is_ground(r.other) and r.value > 0]
     pull_v = max((v for r in ups if (v := named_voltage(r.other)) is not None), default=None)
-    supplies = [
-        s[1] for ref in {n.ref for n in _ic_nodes(design, net)} if (s := _supply(design, ref))
-    ]
+    ics = _ic_nodes(design, net)
+    supplies = {ref: s[1] for ref in sorted({n.ref for n in ics}) if (s := _supply(design, ref))}
     if pull_v is None or not supplies:
         return None
     devices = sum(1 for n in design.nets[net] if _head(n.ref) in {"U", "IC", "J", "P", "CN"})
     c = (devices * _PIN_PF + _TRACE_PF) * 1e-12
     r_ref = ups[0].ref if len(ups) == 1 else None
-    return I2cLine(net, calc.value, pull_v, min(supplies), c, r_ref)
+    v_supply = min(supplies.values())
+    supplied = ", ".join(_named(design, ref) for ref, v in supplies.items() if v == v_supply)
+    return I2cLine(net, calc.value, pull_v, v_supply, c, r_ref, supplied)

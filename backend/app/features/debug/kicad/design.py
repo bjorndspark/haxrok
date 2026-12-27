@@ -81,6 +81,8 @@ class Part:
     # Rating fields (see ``_rating_fields``); "" if absent.
     voltage: str = ""  # a capacitor's rated voltage, "16V"
     power: str = ""  # a resistor's rated power, "0.1W", "1/8W"
+    # The schematic leaves the part out of the bill of materials.
+    exclude_from_bom: bool = False
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,9 @@ def parse_netlist(text: str) -> Design:
                 **_part_numbers(comp),
                 **_sim_fields(comp),
                 **_rating_fields(comp),
+                exclude_from_bom=any(
+                    _field(p, "name") == "exclude_from_bom" for p in _children(comp, "property")
+                ),
             )
     nets: dict[str, list[Node]] = {}
     for net_block in _children(root, "nets"):

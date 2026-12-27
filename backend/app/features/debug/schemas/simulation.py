@@ -110,7 +110,7 @@ class SimCircuit(BaseModel):
     c_farad: float
     v_rail: float
     v_supply: float | None = Field(
-        default=None, description="I²C: the lowest supply of an IC on the line."
+        default=None, description="I²C: the lowest supply of a part on the line."
     )
     r_ref: str | None = Field(default=None, max_length=40)
     c_ref: str | None = Field(default=None, max_length=40)

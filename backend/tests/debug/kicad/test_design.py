@@ -42,6 +42,14 @@ def test_parse_netlist_reads_parts_and_nets():
     assert design.nets["+3V3"][1].function == "L2"
 
 
+def test_parse_netlist_reads_which_parts_the_bom_excludes():
+    # KiCad writes the property with a name and no value.
+    excluded = '(value "1u5")\n      (property (name "exclude_from_bom"))'
+    design = parse_netlist(NETLIST.replace('(value "1u5")', excluded))
+    assert design.parts["L1"].exclude_from_bom
+    assert not design.parts["U2"].exclude_from_bom
+
+
 def test_compact_includes_footprints_and_pin_functions():
     text = compact(parse_netlist(NETLIST))
     assert "U2  TPS63070  (Regulator_Switching:TPS63070)  [Package_DFN_QFN:Texas_VQFN-15]" in text

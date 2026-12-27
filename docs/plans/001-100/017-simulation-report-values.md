@@ -14,7 +14,7 @@ that is called an IC.
 |---|---|---|
 | 1 | The switch current limit follows the mode the regulator runs in | done |
 | 2 | The `Start-up window` row names the source's rise too | done |
-| 3 | An I²C report no longer calls a header an IC | proposed |
+| 3 | An I²C report names a header as maybe a connector | done |
 | 4 | The datasheet prompt asks for each mode's switch current limit | proposed |
 
 ## 1. The switch current limit follows the mode the regulator runs in: done
@@ -112,7 +112,7 @@ the `Source's rise` row, which words the rise differently. Names: `grep` for
 Bugs found: none. Round 1 (`claude`, Opus 5.6, `/code-review medium` on this
 step's diff) had no findings.
 
-## 3. An I²C report no longer calls a header an IC: proposed
+## 3. An I²C report names a header as maybe a connector: done
 
 U4 on the Rust board is the symbol of the board's own headers (`Rust_Board`).
 The I²C calculation takes every part whose reference starts with `U` for an IC,
@@ -121,8 +121,9 @@ excludes U4 from the bill of materials, and KiCad's netlist carries that as
 `exclude_from_bom`. U4 is the only `U` part with `exclude_from_bom` on ORBIT,
 `rp-micro` and the Rust board.
 
-- `Part` keeps `exclude_from_bom`. The I²C calculation counts a `U` or `IC` part
-  with `exclude_from_bom` as a connector.
+- `Part` keeps `exclude_from_bom`. The I²C calculation checks a `U` or `IC` part
+  with `exclude_from_bom` as an IC, and the calculation and the report name the
+  part as "U4 (excluded from the BOM, maybe a connector)".
 - A connector on the line still adds 10 pF, as a `J` part does. The report's row
   says "10 pF per IC or connector pin + 10 pF of trace".
 
@@ -130,8 +131,40 @@ Decided (2026-12-27): the rule reads `exclude_from_bom` and holds in the I²C
 calculation and its report only. The other checks that ask whether a part is an
 IC stay as they are, because the rule there can change reviews of other boards.
 
-**Check:** a test in `backend/tests/debug/circuit/calculations/test_i2c.py`: a
-`U` part with `exclude_from_bom` is not among the ICs the calculation names.
+Decided (2026-12-27): a `U` or `IC` part with `exclude_from_bom` stays in every
+I²C check, and only its name changes. The first rule of this step counted the
+part as a connector. The first rule hid a missing pull-up, and a pull-up above
+the part's supply, when the part is a real IC that the bill of materials leaves
+out. Pin names can't tell the two apart: U4 has a `3V3` pin and an `SDA` pin.
+
+Decided (2026-12-27), default taken in loop: the calculation's `ic` is the first
+IC on the line without `exclude_from_bom`, when there is one. The report's
+supply row says "Lowest supply of a part on the line" and names the parts with
+that supply.
+
+Decided (2026-12-27), default taken in loop: `/code-review medium` ran as a
+forked skill of the building session, on Opus 5.6, because the settings deny
+the `Agent` tool.
+
+**Check:** tests in `backend/tests/debug/circuit/calculations/test_i2c.py`: a
+`U` part with `exclude_from_bom` is named as maybe a connector, and a missing
+pull-up and a pull-up above the part's supply are still flagged.
+
+**Checks:** 3 new tests in `test_i2c.py`, one in
+`backend/tests/debug/kicad/test_design.py` and the changed assertions in
+`backend/tests/debug/spice/test_report.py` failed against the code before the
+step and pass after. All lint and test targets passed (693 backend, 70
+frontend). By hand, with the Rust board's netlist, its R18 moved to VBUS and
+ngspice faked: the calculation and the report name U4 as maybe a connector, and
+the bus capacitance stays at 50 pF. The compact netlists in `evals/cases/` don't
+carry `exclude_from_bom`, so the eval cases still show U4 as an IC. Copies:
+`grep` for `"J", "P", "CN"` found `i2c.py` twice, `uart.py:150`, `mcu.py:484`
+and, with more designators, `lookup.py:54` and `esd.py:35`, all there before the
+step. Names: `grep` for `def _is_connector` found `esd.py:121`, which has another
+rule, so the new function is `_maybe_connector`. Bugs found: Round 1 (`claude`,
+Opus 5.6, `/code-review medium` on this step's diff) had one finding, fixed: the
+first rule hid the faults of a real IC with `exclude_from_bom`. The fix follows
+the second `Decided` line above. No review saw that fix.
 
 ## 4. The datasheet prompt asks for each mode's switch current limit: proposed
 

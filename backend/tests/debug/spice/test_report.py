@@ -11,7 +11,9 @@ from tests.debug.fakes import FakeSpice, _rc_design, _simulated, _vbus_i2c
 async def test_an_i2c_report_says_what_is_outside_its_limit_without_a_verdict():
     _, (sim,) = await _simulated(_vbus_i2c(), FakeSpice())
     text = report(sim)
-    assert "| Bus capacitance | 30 pF | Assumption: 10 pF per device pin" in text
+    assert "| Bus capacitance | 30 pF | Assumption: 10 pF per IC or connector pin" in text
+    assert "| Lowest supply of a part on the line | 3.3 V |" in text
+    assert "the supply pin of U1, U2 |" in text
     assert "| at most 3.6 V | **no** |" in text
     assert "No verdict is given for this kind of simulation, but a value is outside" in text
 

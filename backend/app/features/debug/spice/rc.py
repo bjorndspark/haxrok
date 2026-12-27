@@ -177,7 +177,8 @@ def simulation(
     lo, hi = _crossing(rows, 0.3 * line.v_pull), _crossing(rows, 0.7 * line.v_pull)
     over = _crossing(rows, line.v_supply + 0.3)
     bus = (
-        f"~{format_farads(line.c_farad)} of bus (estimated: 10 pF per device pin + 10 pF trace)"
+        f"~{format_farads(line.c_farad)} of bus "
+        "(estimated: 10 pF per IC or connector pin + 10 pF trace)"
         if estimated
         else f"{format_farads(line.c_farad)} of bus"
     )
@@ -186,7 +187,7 @@ def simulation(
         text += f" Rise time 30→70% is {(hi - lo) * scale:.3g} {unit}."
     if over is not None:
         text += (
-            f" The line passes the IC's {line.v_supply:g} V supply + 0.3 V after "
+            f" The line passes the {line.v_supply:g} V supply + 0.3 V after "
             f"{over * scale:.3g} {unit} and settles at {line.v_pull:g} V."
         )
     limit = round(line.v_supply + 0.3, 1)
@@ -412,16 +413,16 @@ def grounds(job: Job, checks: list[SimCheck]) -> SimGrounds:
                 "the name of the net the pull-up goes to",
             ),
             _value(
-                "Lowest supply of an IC on the line",
+                "Lowest supply of a part on the line",
                 f"{line.v_supply:g} V",
                 "schematic",
-                "the name of the net on the IC's supply pin",
+                f"the name of the net on the supply pin of {line.supplied or 'the part'}",
             ),
             _value(
                 "Bus capacitance",
                 format_farads(line.c_farad),
                 "assumption",
-                "10 pF per device pin + 10 pF of trace",
+                "10 pF per IC or connector pin + 10 pF of trace",
             ),
             _value(
                 "Highest voltage on the line",
